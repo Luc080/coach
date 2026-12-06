@@ -193,3 +193,9 @@ label.feld { display: block; font-size: 13px; color: var(--muted); margin: 10px 
 
 .link-klein { background: none; border: none; color: var(--muted); font-size: 13px; font-weight: 600; padding: 6px 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,0.25); }
 .nav a .ico svg { display: block; }
+
+/* iPhone: Datums-/Zeitfelder nicht breiter als ihr Feld */
+.raster2 > *, .raster3 > * { min-width: 0; }
+.eingabe { min-width: 0; max-width: 100%; }
+input[type="time"].eingabe, input[type="date"].eingabe { -webkit-appearance: none; appearance: none; display: block; min-height: 46px; text-align: left; line-height: 1.2; }
+input[type="time"].eingabe::-webkit-date-and-time-value, input[type="date"].eingabe::-webkit-date-and-time-value { text-align: left; margin: 0; }
