@@ -190,3 +190,6 @@ label.feld { display: block; font-size: 13px; color: var(--muted); margin: 10px 
   .karte { background: #fff; border: none; box-shadow: none; backdrop-filter: none; color: #000; }
   .bericht h2 { color: #000; }
 }
+
+.link-klein { background: none; border: none; color: var(--muted); font-size: 13px; font-weight: 600; padding: 6px 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,0.25); }
+.nav a .ico svg { display: block; }

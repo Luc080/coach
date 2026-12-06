@@ -17,6 +17,14 @@ const FUNKTION = `${SUPABASE_URL}/functions/v1/coach`;
 Chart.defaults.color = "#9aa3b8";
 Chart.defaults.borderColor = "rgba(255,255,255,0.06)";
 Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, sans-serif";
+Chart.defaults.interaction = { mode: "index", intersect: false, axis: "x" };
+Chart.defaults.elements.point.radius = 3;
+Chart.defaults.elements.point.hitRadius = 14;
+Chart.defaults.elements.point.hoverRadius = 7;
+Chart.defaults.plugins.tooltip.padding = 10;
+Chart.defaults.plugins.tooltip.titleFont = { size: 13, weight: "600" };
+Chart.defaults.plugins.tooltip.bodyFont = { size: 14 };
+Chart.defaults.plugins.tooltip.backgroundColor = "rgba(20,20,36,0.92)";
 
 // ---------------------------------------------------------------------
 // Hilfsfunktionen
@@ -166,6 +174,14 @@ function Kopf({ titel, unter, children }) {
   return html`<div class="kopf"><div><h1>${titel}</h1>${unter && html`<div class="unter">${unter}</div>`}</div><div class="kopf-aktionen">${children}</div></div>`;
 }
 
+const ICONS = {
+  heute: html`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg>`,
+  woche: html`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`,
+  fortschritt: html`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="M5 15l4.5-4.5 3.5 3.5L19 7"/><path d="M15 7h4v4"/></svg>`,
+  coach: html`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12.5a7.5 7.5 0 0 1-11 6.6L4.5 20l1-4A7.5 7.5 0 1 1 20 12.5z"/><path d="M9 11h6M9 14h4"/></svg>`,
+  ziele: html`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8" fill="currentColor"/></svg>`,
+};
+
 function Laden() { return html`<div class="mitte gedimmt abstand"><span class="laden"></span></div>`; }
 
 function UebungZeile({ u }) {
@@ -193,11 +209,30 @@ function EinheitKarte({ p, sportFarbe, onStatus, offen = true }) {
     </div>
     ${p.verschoben_grund && html`<div class="sehrklein abstand" style="color:${p.verschoben_grund.startsWith("Konflikt") ? "#f87171" : "#fbbf24"}">🗓️ ${p.verschoben_grund}</div>`}
     ${auf && (p.uebungen || []).length > 0 && html`<div class="abstand">${p.uebungen.map((u) => html`<${UebungZeile} u=${u} />`)}</div>`}
-    ${onStatus && p.status !== "erledigt" && ["kraft", "athletik", "ausdauer"].includes(p.typ) && html`<div class="zeile abstand" style="flex-wrap:wrap">
-      <button class="knopf klein" onClick=${() => onStatus(p, "erledigt")}>✓ Doch erledigt</button>
+    ${p.verschoben_grund && p.verschoben_grund.startsWith("Konflikt") && p.status === "geplant" && html`<a class="knopf klein abstand" href="shortcuts://run-shortcut?name=Coach%20Termine" style="text-decoration:none">🗓️ Termine neu prüfen</a>`}
+    ${onStatus && p.status !== "erledigt" && html`<div class="zeile abstand" style="flex-wrap:wrap">
+      ${["kraft", "athletik", "ausdauer"].includes(p.typ) && p.status === "verpasst" && html`<button class="knopf klein" onClick=${() => onStatus(p, "erledigt")}>✓ Doch trainiert</button>`}
+      ${["kraft", "athletik", "ausdauer"].includes(p.typ) && p.status === "geplant" && p.datum <= heute() && html`<button class="knopf klein" onClick=${() => onStatus(p, "erledigt")}>✓ Erledigt</button>`}
       ${p.status !== "ausgefallen" && html`<button class="knopf klein" onClick=${() => onStatus(p, "ausgefallen")}>⏸ Fällt aus</button>`}
+      ${p.status === "ausgefallen" && html`<button class="knopf klein" onClick=${() => onStatus(p, "geplant")}>↺ Doch nicht</button>`}
     </div>`}
-    ${onStatus && p.typ === "sport" && p.status !== "ausgefallen" && html`<div class="zeile abstand"><button class="knopf klein" onClick=${() => onStatus(p, "ausgefallen")}>⏸ Fällt aus</button></div>`}
+  </div>`;
+}
+
+function TagesformErklaerung({ det }) {
+  const teile = det.teile || [];
+  const finde = (n) => teile.find((t) => t.name === n);
+  const zeile = (titel, teil, text) => html`<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,0.06)">
+    <div class="zeile zwischen"><span class="fett klein">${titel}</span><span class="chip ${teil ? (teil.wert >= 70 ? "gut" : teil.wert >= 45 ? "akzent" : "schlecht") : ""}">${teil ? teil.wert + "/100" : "fehlt"}</span></div>
+    <div class="gedimmt sehrklein">${text}</div></div>`;
+  const hrv = finde("HRV"), rp = finde("Ruhepuls"), sl = finde("Schlaf"), be = finde("Belastung");
+  return html`<div class="abstand">
+    <p class="sehrklein gedimmt" style="margin:0 0 6px">Die Tagesform vergleicht deine heutigen Werte mit deinem eigenen Schnitt der letzten 28 Tage. 50–60 heisst «normal für dich».</p>
+    ${zeile("HRV (35 %)", hrv, hrv ? `Heute ${det.hrv} ms, dein Schnitt ${det.hrv_basis} ms. Höher als sonst = erholter.` : "Braucht mindestens 5 Nächte mit Apple-Watch-Daten.")}
+    ${zeile("Ruhepuls (20 %)", rp, rp ? `Heute ${det.ruhepuls}, dein Schnitt ${det.ruhepuls_basis}. Tiefer als sonst = erholter.` : "Braucht mindestens 5 Tage mit Apple-Watch-Daten.")}
+    ${zeile("Schlaf (30 %)", sl, sl ? `${r1(det.schlaf_h)} h von 8 h. Jede fehlende Stunde kostet 14 Punkte.` : "Keine Schlafdaten von letzter Nacht.")}
+    ${zeile("Belastung gestern (15 %)", be, `Gestern ${Math.round(det.belastung_gestern || 0)} Punkte. Mehr als dein Tagesschnitt drückt den Wert. Belastungs-Verhältnis der Woche: ${det.acwr ?? "–"}.`)}
+    ${det.wenigDaten && html`<p class="sehrklein" style="color:#fbbf24;margin-bottom:0">Noch zu wenig Uhr-Daten: Der Wert wird vorsichtig Richtung 50 gezogen. Nach ca. einer Woche mit Apple Health wird er aussagekräftig.</p>`}
   </div>`;
 }
 
@@ -235,6 +270,7 @@ function Heute({ sportarten }) {
   const [schulter, setSchulter] = useState(false);
   const [staerke, setStaerke] = useState(4);
   const [syncLaeuft, setSyncLaeuft] = useState(false);
+  const [warum, setWarum] = useState(false);
   const [d, neu] = useLaden(async () => {
     const [plan, woche, verpasst, form, ges, ein, nachr, vergangen] = await Promise.all([
       sb.from("geplante_einheiten").select("*").eq("datum", h).order("start"),
@@ -254,7 +290,7 @@ function Heute({ sportarten }) {
   const statusSetzen = async (p, status) => {
     const { error } = await sb.from("geplante_einheiten").update({ status }).eq("id", p.id);
     if (error) return toast("⚠️ " + error.message);
-    toast(status === "erledigt" ? "✓ Als erledigt markiert" : "⏸ Als ausgefallen markiert");
+    toast(status === "erledigt" ? "✓ Als erledigt markiert" : status === "ausgefallen" ? "⏸ Als ausgefallen markiert" : "↺ Wieder geplant");
     neu();
   };
   const synchronisieren = async () => {
@@ -291,14 +327,15 @@ function Heute({ sportarten }) {
 
     <div class="karte">
       <h2>Tagesform</h2>
-      <${Ring} wert=${d.form?.score} />
+      <div onClick=${() => setWarum(!warum)} style="cursor:pointer"><${Ring} wert=${d.form?.score} /></div>
       <p class="mitte klein" style="margin:6px 0 12px">${det.empfehlung || "Noch keine Daten. Sobald Apple Health Daten schickt, berechne ich deine Form automatisch."}</p>
       <div class="raster3">
         <div class="mitte"><div class="gedimmt sehrklein">HRV</div><div class="fett">${det.hrv ?? "–"}<span class="gedimmt sehrklein"> ms</span></div><div class="gedimmt sehrklein">Ø ${det.hrv_basis ?? "–"}</div></div>
         <div class="mitte"><div class="gedimmt sehrklein">Ruhepuls</div><div class="fett">${det.ruhepuls ?? "–"}</div><div class="gedimmt sehrklein">Ø ${det.ruhepuls_basis ?? "–"}</div></div>
         <div class="mitte"><div class="gedimmt sehrklein">Schlaf</div><div class="fett">${det.schlaf_h ? r1(det.schlaf_h) + " h" : "–"}</div><div class="gedimmt sehrklein">Ziel 8 h</div></div>
       </div>
-      ${det.wenigDaten && html`<p class="gedimmt sehrklein mitte" style="margin-bottom:0">Wenig Daten – Wert nur aus der Trainingsbelastung geschätzt.</p>`}
+      <div class="mitte abstand"><button class="link-klein" onClick=${() => setWarum(!warum)}>${warum ? "Erklärung ausblenden" : `Warum ${d.form?.score ?? "–"}?`}</button></div>
+      ${warum && html`<${TagesformErklaerung} det=${det} />`}
     </div>
 
     <div class="karte">
@@ -309,7 +346,7 @@ function Heute({ sportarten }) {
 
     ${d.verpasst.length > 0 && html`<div class="karte" style="border-color:rgba(248,113,113,0.4)">
       <h2>Verpasst?</h2>
-      <p class="klein gedimmt" style="margin-top:0">Nicht in Hevy aufgetaucht. Falls du trainiert und nur das Eintragen vergessen hast: «Doch erledigt».</p>
+      <p class="klein gedimmt" style="margin-top:0">Nicht in Hevy aufgetaucht. Falls du trainiert und nur das Eintragen vergessen hast: «Doch trainiert».</p>
       ${d.verpasst.map((p) => html`<${EinheitKarte} p=${p} sportFarbe=${farbe(p)} onStatus=${statusSetzen} offen=${false} />`)}
     </div>`}
 
@@ -333,7 +370,7 @@ function Heute({ sportarten }) {
         <div class="gedimmt sehrklein">${new Date(n.zeit).toLocaleString("de-CH", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</div></div>`)}
     </div>`}
 
-    <button class="knopf voll" onClick=${() => setSchulter(true)}>🩹 Schulter meldet sich</button>
+    <div class="mitte" style="margin:6px 0 4px"><button class="link-klein" onClick=${() => setSchulter(true)}>Schulter meldet sich?</button></div>
 
     ${schulter && html`<${Modal} titel="Schulter rechts" zu=${() => setSchulter(false)}>
       <p class="gedimmt klein">Wie stark? (1 = kaum, 10 = sehr stark). Kommt das 2× in 2 Wochen vor, tausche ich Drückübungen gegen schonendere.</p>
@@ -352,13 +389,13 @@ function Woche({ sportarten }) {
   const [kal, setKal] = useState(null);
   const [d] = useLaden(async () => {
     const ende = plusTage(start, 6);
-    const [plan, einheiten, slots, vol] = await Promise.all([
+    const [plan, einheiten, slots, ges] = await Promise.all([
       sb.from("geplante_einheiten").select("*").eq("woche", start).order("start"),
       sb.from("einheiten").select("*, sportarten(name, farbe)").gte("datum", start).lte("datum", ende),
       sb.from("wochenslots").select("*"),
-      sb.from("volumen").select("*").eq("woche", start).order("saetze", { ascending: false }),
+      sb.from("gesundheit_tag").select("datum, aktiv_kcal").gte("datum", start).lte("datum", ende),
     ]);
-    return { plan: plan.data || [], einheiten: einheiten.data || [], slots: slots.data || [], vol: vol.data || [] };
+    return { plan: plan.data || [], einheiten: einheiten.data || [], slots: slots.data || [], ges: ges.data || [] };
   }, [start]);
 
   const kalender = async () => {
@@ -367,18 +404,20 @@ function Woche({ sportarten }) {
   const farbeVon = (p) => sportarten.find((s) => s.name === (p.typ === "kraft" ? "Gym" : p.typ === "athletik" ? "Athletik" : p.titel.split(" ")[0]))?.farbe || "#8b7cff";
 
   const tage = [...Array(7)].map((_, i) => plusTage(start, i));
-  const lastProTag = (tag) => {
-    let l = d.einheiten.filter((e) => e.datum === tag).reduce((s, e) => s + Number(e.belastung || 0), 0);
-    for (const p of d.plan.filter((x) => x.datum === tag && x.typ === "sport" && x.status !== "ausgefallen")) {
+  const tagWerte = (tag) => {
+    const kcal = Number(d.ges.find((g) => g.datum === tag)?.aktiv_kcal || 0);
+    let min = d.einheiten.filter((e) => e.datum === tag).reduce((s, e) => s + Number(e.dauer_min || 0), 0);
+    let geplant = 0;
+    for (const p of d.plan.filter((x) => x.datum === tag && x.status !== "ausgefallen")) {
       const slot = d.slots.find((s) => s.id === p.slot_id);
-      const echt = d.einheiten.some((e) => e.datum === tag && e.sportart_id === slot?.sportart_id);
-      if (!echt) l += (p.dauer_min || 0) * Number(slot?.rpe ?? 5);
+      const echt = p.einheit_id || d.einheiten.some((e) => e.datum === tag && e.sportart_id === slot?.sportart_id);
+      if (echt) continue;
+      if (tag > heute() || p.status === "geplant" && p.typ !== "sport" && tag === heute()) geplant += p.dauer_min || 0;
+      else if (p.typ === "sport") min += p.dauer_min || 0;
     }
-    return l;
+    return { kcal, min: Math.round(min), geplant: Math.round(geplant) };
   };
-  const maxLast = d ? Math.max(600, ...tage.map(lastProTag)) : 600;
-  const ZIEL = { Brust: [10, 16], Bizeps: [8, 14], Trizeps: [8, 14], "Rücken": [10, 16], "Schulter seitlich": [2, 6], "Schulter hinten": [4, 10], "Beine vorne": [4, 8], "Beine hinten": [3, 8] };
-
+  const maxKcal = d ? Math.max(800, ...tage.map((t) => tagWerte(t).kcal)) : 800;
   return html`
     <${Kopf} titel="Woche" unter=${`${datumKurz(start)} – ${datumKurz(plusTage(start, 6))}`}>
       <button class="knopf rund" onClick=${() => setStart(plusTage(start, -7))}>‹</button>
@@ -389,7 +428,7 @@ function Woche({ sportarten }) {
         ${tage.map((tag) => {
           const items = d.plan.filter((p) => p.datum === tag);
           const extra = d.einheiten.filter((e) => e.datum === tag && !d.plan.some((p) => p.einheit_id === e.id) && !["Gym", "Athletik"].includes(e.sportarten?.name));
-          const last = lastProTag(tag);
+          const w = tagWerte(tag);
           return html`<div class="woche-tag ${tag === heute() ? "heute" : ""}">
             <div><div class="tagname">${TAGE[wochentag(tag)]}</div><div class="gedimmt sehrklein">${datumKurz(tag)}</div></div>
             <div>
@@ -400,21 +439,13 @@ function Woche({ sportarten }) {
               </div>`)}
               ${extra.map((e) => html`<div class="mini-einheit"><span class="punkt" style="width:8px;height:8px;border-radius:50%;background:${e.sportarten?.farbe || "#8a94a6"}"></span>
                 <span style="flex:1">${e.titel}</span><span class="gedimmt sehrklein">${Math.round(e.dauer_min || 0)} Min</span><span>✓</span></div>`)}
-              <div class="zeile" style="margin-top:4px"><div style="flex:1"><${Balken} wert=${last} max=${maxLast} farbe=${last > 900 ? "linear-gradient(90deg,#fbbf24,#f87171)" : null} /></div><span class="gedimmt sehrklein" style="width:44px;text-align:right">${Math.round(last)}</span></div>
+              ${tag <= heute() ? html`<div class="zeile" style="margin-top:4px"><div style="flex:1"><${Balken} wert=${w.kcal} max=${maxKcal} /></div><span class="gedimmt sehrklein" style="min-width:104px;text-align:right">${w.kcal ? Math.round(w.kcal) + " kcal" : "– kcal"} · ${w.min} Min</span></div>`
+                : w.geplant > 0 && html`<div class="gedimmt sehrklein" style="margin-top:2px">geplant ${w.geplant} Min Training</div>`}
             </div>
           </div>`;
         })}
-        <p class="gedimmt sehrklein" style="margin-bottom:0">Balken = Belastung (Minuten × Anstrengung). Badminton ohne Aufzeichnung wird geschätzt.</p>
+        <p class="gedimmt sehrklein" style="margin-bottom:0">Balken = aktive Kalorien laut Apple Watch. Minuten = Trainingszeit (Badminton ohne Aufzeichnung nach Plan).</p>
       </div>
-
-      ${d.vol.length > 0 && html`<div class="karte">
-        <h2>Sätze pro Muskel (Plan)</h2>
-        ${d.vol.filter((v) => ZIEL[v.muskel] || v.saetze >= 3).map((v) => {
-          const z = ZIEL[v.muskel];
-          return html`<div style="margin-bottom:9px"><div class="zeile zwischen klein"><span>${v.muskel}${["Brust", "Bizeps", "Trizeps"].includes(v.muskel) ? " ⭐" : ""}</span>
-            <span class="gedimmt">${r1(v.saetze)}${z ? ` (Ziel ${z[0]}–${z[1]})` : ""}</span></div><${Balken} wert=${v.saetze} max=${20} /></div>`;
-        })}
-      </div>`}
 
       <button class="knopf voll" onClick=${kalender}>📅 Im iPhone-Kalender anzeigen</button>
       ${kal && html`<div class="karte abstand"><p class="klein" style="margin-top:0">Tippe auf den Link und bestätige «Abonnieren». Der Kalender aktualisiert sich danach selbst.</p>
@@ -482,31 +513,18 @@ function Kraft() {
           <span class="gedimmt">${datumKurz(s.datum)}</span><span>${s.saetze.filter((x) => x.typ !== "drop").map((x) => `${x.gewicht ?? ""}×${x.wdh ?? ""}`).join("  ")}</span><span class="fett">${s.e1rm ?? ""}</span>
         </div>`)}
       </div>
-    </div>
-    <div class="karte">
-      <h2>🏆 Persönliche Rekorde</h2>
-      ${d.rek.slice(0, 12).map((r) => html`<div class="zeile zwischen klein" style="padding:5px 0"><span>${r.uebung}</span><span><span class="fett">${r.gewicht} × ${r.wdh}</span> <span class="gedimmt">≈ ${r.e1rm} · ${datumKurz(r.datum)}</span></span></div>`)}
     </div>`;
 }
 
 function Koerper() {
   const [form, setForm] = useState(null);
-  const [vergleich, setVergleich] = useState([]);
-  const [hochladen, setHochladen] = useState(false);
   const [d, neu] = useLaden(async () => {
-    const [ges, umf, fotos, ein] = await Promise.all([
+    const [ges, umf, ein] = await Promise.all([
       sb.from("gesundheit_tag").select("datum, gewicht").not("gewicht", "is", null).gte("datum", plusTage(heute(), -180)).order("datum"),
       sb.from("umfaenge").select("*").order("datum", { ascending: false }),
-      sb.from("fotos").select("*").order("datum", { ascending: false }),
       sb.from("einstellungen").select("profil").eq("id", 1).single(),
     ]);
-    const liste = fotos.data || [];
-    let urls = {};
-    if (liste.length) {
-      const { data } = await sb.storage.from("fotos").createSignedUrls(liste.map((f) => f.pfad), 3600);
-      urls = Object.fromEntries((data || []).map((x) => [x.path, x.signedUrl]));
-    }
-    return { gewicht: ges.data || [], umf: umf.data || [], fotos: liste.map((f) => ({ ...f, url: urls[f.pfad] })), profil: ein.data?.profil || {} };
+    return { gewicht: ges.data || [], umf: umf.data || [], profil: ein.data?.profil || {} };
   }, []);
 
   const umfSpeichern = async () => {
@@ -516,21 +534,6 @@ function Koerper() {
     if (error) return toast("⚠️ " + error.message);
     setForm(null); toast("✓ Gespeichert"); neu();
   };
-  const fotoHoch = async (e, ansicht) => {
-    const datei = e.target.files?.[0];
-    if (!datei) return;
-    setHochladen(true);
-    try {
-      const bild = await verkleinern(datei, 1600);
-      const pfad = `${heute()}/${ansicht}-${Date.now()}.jpg`;
-      const { error } = await sb.storage.from("fotos").upload(pfad, bild, { contentType: "image/jpeg" });
-      if (error) throw error;
-      await sb.from("fotos").insert({ pfad, ansicht, datum: heute() });
-      toast("📸 Foto gespeichert"); neu();
-    } catch (err) { toast("⚠️ " + err.message); }
-    setHochladen(false);
-  };
-
   if (!d) return html`<${Laden} />`;
   const g = d.gewicht;
   const schnitt = g.map((x, i) => { const fenster = g.filter((y) => y.datum <= x.datum && y.datum > plusTage(x.datum, -7)).map((y) => Number(y.gewicht)); return r1(mittel(fenster)); });
@@ -559,21 +562,16 @@ function Koerper() {
     <div class="karte">
       <div class="zeile zwischen"><h2 style="margin:0">Umfänge (cm)</h2><button class="knopf klein" onClick=${() => setForm({ datum: heute() })}>+ Messen</button></div>
       ${d.umf.length === 0 && html`<p class="gedimmt klein">1× im Monat morgens messen, immer an derselben Stelle.</p>`}
-      ${d.umf.length > 0 && html`<div class="abstand" style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse">
-        <tr><th class="gedimmt" style="text-align:left">Datum</th>${felder.map(([, t]) => html`<th class="gedimmt" style="font-weight:500">${t.replace("Oberschenkel", "Bein")}</th>`)}</tr>
-        ${d.umf.slice(0, 8).map((u) => html`<tr><td>${datumKurz(u.datum)}</td>${felder.map(([k]) => html`<td class="mitte">${u[k] ?? "–"}</td>`)}</tr>`)}
-      </table></div>`}
-    </div>
-    <div class="karte">
-      <h2>Fortschrittsfotos</h2>
-      <p class="gedimmt klein" style="margin-top:0">Gleiches Licht, gleiche Pose, morgens. Privat gespeichert. Tippe zwei Fotos an zum Vergleichen.</p>
-      <div class="raster3" style="margin-bottom:12px">
-        ${["vorne", "seite", "hinten"].map((a) => html`<label class="knopf klein" style="cursor:pointer">📷 ${a}<input type="file" accept="image/*" style="display:none" onChange=${(e) => fotoHoch(e, a)} /></label>`)}
-      </div>
-      ${hochladen && html`<${Laden} />`}
-      ${vergleich.length === 2 && html`<div class="raster2" style="margin-bottom:12px">${vergleich.map((f) => html`<div><img src=${f.url} style="width:100%;border-radius:14px" /><div class="mitte sehrklein gedimmt">${datumKurz(f.datum)} · ${f.ansicht}</div></div>`)}</div>`}
-      <div class="fotos">${d.fotos.map((f) => html`<img src=${f.url} style=${vergleich.includes(f) ? "outline:3px solid #8b7cff" : ""}
-        onClick=${() => setVergleich((v) => (v.includes(f) ? v.filter((x) => x !== f) : [...v, f].slice(-2)))} />`)}</div>
+      ${d.umf.length > 0 && html`<div class="raster2 abstand">${felder.map(([k, t]) => {
+        const werte = d.umf.filter((u) => u[k] !== null && u[k] !== undefined);
+        if (!werte.length) return null;
+        const jetzt = Number(werte[0][k]), start = Number(werte[werte.length - 1][k]);
+        const diff = r1(jetzt - start);
+        const gutRichtung = k === "taille" || k === "huefte" ? diff < 0 : diff > 0;
+        return html`<div class="einheit" style="margin:0"><div class="gedimmt sehrklein">${t}</div><div class="fett" style="font-size:20px">${jetzt} cm</div>
+          <div class="sehrklein" style="color:${diff === 0 ? "#9aa3b8" : gutRichtung ? "#4ade80" : "#fbbf24"}">${werte.length > 1 ? `${diff > 0 ? "+" : ""}${diff} cm seit ${datumKurz(werte[werte.length - 1].datum)}` : "erste Messung"}</div></div>`;
+      })}</div>
+      <p class="gedimmt sehrklein" style="margin-bottom:0">Grün = gute Richtung (Arme/Brust grösser, Taille kleiner). Letzte Messung: ${datumKurz(d.umf[0].datum)}.</p>`}
     </div>
     ${form && html`<${Modal} titel="Umfänge messen" zu=${() => setForm(null)}>
       <label class="feld">Datum</label><input class="eingabe" type="date" value=${form.datum} onInput=${(e) => setForm({ ...form, datum: e.target.value })} />
@@ -581,21 +579,6 @@ function Koerper() {
       <button class="knopf primaer voll abstand" onClick=${umfSpeichern}>Speichern</button>
     </${Modal}>`}
   `;
-}
-
-function verkleinern(datei, max) {
-  return new Promise((ok, fehler) => {
-    const img = new Image();
-    img.onload = () => {
-      const f = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * f); c.height = Math.round(img.height * f);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      c.toBlob((b) => (b ? ok(b) : fehler(new Error("Bild konnte nicht verarbeitet werden"))), "image/jpeg", 0.85);
-    };
-    img.onerror = () => fehler(new Error("Bild konnte nicht geladen werden"));
-    img.src = URL.createObjectURL(datei);
-  });
 }
 
 function Erholung() {
@@ -612,7 +595,7 @@ function Erholung() {
     const pkt = d.g.filter((x) => x[feld] !== null && x[feld] !== undefined);
     if (pkt.length < 2) return null;
     return html`<div class="karte"><div class="zeile zwischen"><h2 style="margin:0">${titel}</h2><span class="fett">${r1(Number(pkt[pkt.length - 1][feld]))} ${einheit}</span></div>
-      <${Diagramm} hoehe=${150} config=${{ type: "line", data: { labels: pkt.map((x) => datumKurz(x.datum)), datasets: [{ data: pkt.map((x) => Number(x[feld])), borderColor: farbe, backgroundColor: farbe + "22", fill: true, tension: 0.3, cubicInterpolationMode: "monotone", pointRadius: 0, borderWidth: 2 }] }, options: { plugins: { legend: { display: false } } } }} /></div>`;
+      <${Diagramm} hoehe=${150} config=${{ type: "line", data: { labels: pkt.map((x) => datumKurz(x.datum)), datasets: [{ label: titel, data: pkt.map((x) => r1(Number(x[feld]))), borderColor: farbe, backgroundColor: farbe + "22", pointBackgroundColor: farbe, fill: true, tension: 0.3, cubicInterpolationMode: "monotone", pointRadius: 3, borderWidth: 2 }] }, options: { plugins: { legend: { display: false } } } }} /></div>`;
   };
   return html`
     ${d.t.length > 1 && html`<div class="karte"><h2>Tagesform</h2><${Diagramm} hoehe=${150} config=${{ type: "bar", data: { labels: d.t.map((x) => datumKurz(x.datum)), datasets: [{ data: d.t.map((x) => x.score), backgroundColor: d.t.map((x) => farbeScore(x.score)), borderRadius: 4 }] }, options: { plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 100 } } } }} /></div>`}
@@ -737,12 +720,12 @@ function Ziele() {
       sb.from("gesundheit_tag").select("datum, gewicht").not("gewicht", "is", null).gte("datum", plusTage(heute(), -7)),
       alle(() => sb.from("saetze").select("uebung, gewicht, wdh, typ, einheiten!inner(datum)").neq("typ", "warmup").gte("einheiten.datum", plusTage(heute(), -28))),
       sb.from("wochenberichte").select("statistik").order("woche", { ascending: false }).limit(1).maybeSingle(),
-      sb.from("rekorde").select("*"),
+      sb.from("geplante_einheiten").select("datum, status").in("typ", ["kraft", "athletik", "ausdauer"]).lt("datum", heute()).order("datum", { ascending: false }).limit(60),
     ]);
     const bestes = {};
     for (const s of rep) if (s.gewicht > 0 && s.wdh > 0 && s.wdh <= 20 && s.typ !== "drop") { const n = kanon(s.uebung); bestes[n] = Math.max(bestes[n] || 0, e1rm(s.gewicht, s.wdh)); }
     const gw = (ges.data || []).map((x) => Number(x.gewicht));
-    return { ziele: ziele.data || [], gewicht: gw.length ? r1(mittel(gw)) : null, bestes, stat: bericht.data?.statistik || {}, rekorde: (rek.data || []).length };
+    return { ziele: ziele.data || [], gewicht: gw.length ? r1(mittel(gw)) : null, bestes, stat: bericht.data?.statistik || {}, serie: serie(rek.data || []) };
   }, []);
 
   const speichern = async () => {
@@ -768,7 +751,7 @@ function Ziele() {
   return html`
     <${Kopf} titel="Ziele"><button class="knopf rund" onClick=${() => setBearbeiten({ titel: "", typ: "kraft", uebung: "", startwert: "", zielwert: "", einheit: "kg e1RM", zieldatum: "" })}>＋</button></${Kopf}>
     <div class="raster2">
-      <div class="karte mitte"><div style="font-size:28px">🏆</div><div class="fett" style="font-size:22px">${d.rekorde}</div><div class="gedimmt sehrklein">Übungen mit Rekord</div></div>
+      <div class="karte mitte"><div style="font-size:28px">🔥</div><div class="fett" style="font-size:22px">${d.serie}</div><div class="gedimmt sehrklein">Einheiten am Stück</div></div>
       <div class="karte mitte"><div style="font-size:28px">⚖️</div><div class="fett" style="font-size:22px">${d.gewicht ?? "–"} kg</div><div class="gedimmt sehrklein">7-Tage-Schnitt</div></div>
     </div>
     ${d.stat.ziel_vorschlag && html`<div class="karte" style="border-color:rgba(251,191,36,0.45)"><div class="fett">💡 Vorschlag vom Coach</div><p class="klein">${d.stat.ziel_vorschlag}</p></div>`}
@@ -854,11 +837,13 @@ function Einstellungen({ sportarten, sportartenNeu }) {
       <div class="zeile zwischen klein" style="padding:5px 0"><span>Strava</span><span class=${st.strava_verbunden ? "chip gut" : "chip schlecht"}>${st.strava_verbunden ? `✓ ${st.strava_letzter_sync ? "Sync " + new Date(st.strava_letzter_sync).toLocaleString("de-CH", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "verbunden"}` : "nicht verbunden"}</span></div>
       <div class="zeile zwischen klein" style="padding:5px 0"><span>Apple Health</span><span class=${st.health_letzte ? "chip gut" : "chip warn"}>${st.health_letzte ? "✓ " + new Date(st.health_letzte).toLocaleString("de-CH", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "noch keine Daten"}</span></div>
       <div class="zeile zwischen klein" style="padding:5px 0"><span>Termine (Kurzbefehl)</span><span class=${st.termine_letzte ? "chip gut" : "chip warn"}>${st.termine_letzte ? "✓ " + new Date(st.termine_letzte).toLocaleString("de-CH", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "noch keine"}</span></div>
+      <div class="zeile zwischen klein" style="padding:5px 0"><span>Hevy-Routinen</span><span class=${st.hevy_key ? "chip gut" : "chip warn"}>${st.hevy_key ? "✓ automatisch" : "kein Hevy-Key"}</span></div>
       <div class="zeile zwischen klein" style="padding:5px 0"><span>Claude (KI)</span><span class=${st.anthropic_key ? "chip gut" : "chip schlecht"}>${st.anthropic_key ? "✓ " + st.modell : "Schlüssel fehlt"}</span></div>
       <div class="zeile zwischen klein" style="padding:5px 0"><span>KI-Kosten</span><span class="fett">Woche ${st.kosten?.woche?.toFixed(2) ?? "–"} $ · Monat ${st.kosten?.monat?.toFixed(2) ?? "–"} $</span></div>
       <div class="zeile abstand" style="flex-wrap:wrap">
         <button class="knopf klein" onClick=${() => aktion("ntfy", async () => { await api("ntfy_test"); toast("📲 Test-Push gesendet"); })}>${laeuft === "ntfy" ? html`<span class="laden"></span>` : "Push testen"}</button>
         <button class="knopf klein" onClick=${() => aktion("sync", async () => { const r = await api("sync"); toast(`🔄 ${r.neu || 0} neu, ${r.saetze || 0} Sätze`); neu(); })}>${laeuft === "sync" ? html`<span class="laden"></span>` : "Jetzt synchronisieren"}</button>
+        <button class="knopf klein" onClick=${() => aktion("hevy", async () => { const r = await api("hevy_sync"); toast(r.aktiv ? `🏋️ Hevy: ${(r.ergebnis || []).filter((x) => x.ok).length} Routinen aktualisiert` : "⚠️ " + r.hinweis); neu(); })}>${laeuft === "hevy" ? html`<span class="laden"></span>` : "Hevy aktualisieren"}</button>
         <button class="knopf klein" onClick=${() => aktion("plan", async () => { await api("plan"); toast("📅 Plan dieser Woche neu erstellt"); })}>${laeuft === "plan" ? html`<span class="laden"></span>` : "Plan neu erstellen"}</button>
       </div>
     </div>
@@ -1024,7 +1009,7 @@ function Einrichtung({ query }) {
     },
     {
       titel: "Startwerte (optional)", ok: e.startwerte,
-      inhalt: html`<p class="klein">Miss einmal deine Umfänge und mach 3 Fotos (vorne, seitlich, hinten). Das dauert 3 Minuten und zeigt dir später, was sich verändert hat.</p>
+      inhalt: html`<p class="klein">Miss einmal deine Umfänge (Arme entspannt, Brust, Taille, Hüfte, Oberschenkel). Das dauert 3 Minuten und zeigt dir später, was sich verändert hat.</p>
         <div class="zeile"><a class="knopf klein" href="#/fortschritt" style="text-decoration:none">Zu Fortschritt → Körper</a><button class="knopf klein" onClick=${() => markieren("startwerte")}>✓ Erledigt / später</button></div>`,
     },
     {
@@ -1073,7 +1058,7 @@ function App() {
   const toastEl = t && html`<div class="toast">${t}</div>`;
   if (!session) return html`${toastEl}<${Anmeldung} />`;
 
-  const tabs = [["/heute", "◉", "Heute"], ["/woche", "▦", "Woche"], ["/fortschritt", "↗", "Fortschritt"], ["/coach", "✦", "Coach"], ["/ziele", "◎", "Ziele"]];
+  const tabs = [["/heute", ICONS.heute, "Heute"], ["/woche", ICONS.woche, "Woche"], ["/fortschritt", ICONS.fortschritt, "Fortschritt"], ["/coach", ICONS.coach, "Coach"], ["/ziele", ICONS.ziele, "Ziele"]];
   let seite;
   switch (pfad) {
     case "/woche": seite = html`<${Woche} sportarten=${sportarten} />`; break;
