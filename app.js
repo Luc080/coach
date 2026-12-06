@@ -301,9 +301,10 @@ function Heute({ sportarten }) {
       sb.from("nachrichten").select("*").not("typ", "in", "(chat_user,chat_coach)").order("zeit", { ascending: false }).limit(4),
       sb.from("geplante_einheiten").select("datum, status").in("typ", ["kraft", "athletik", "ausdauer"]).lt("datum", h).order("datum", { ascending: false }).limit(60),
     ]);
+    const { data: naechste } = await sb.from("geplante_einheiten").select("*").gt("datum", h).in("typ", ["kraft", "athletik", "ausdauer"]).eq("status", "geplant").order("datum").order("start").limit(1);
     let tf = form.data;
     if (!tf) { try { tf = await api("tagesform"); } catch (_) { tf = null; } }
-    return { plan: plan.data || [], woche: woche.data || [], verpasst: verpasst.data || [], form: tf, ges: ges.data, ein: ein.data, nachr: nachr.data || [], serie: serie(vergangen.data || []) };
+    return { plan: plan.data || [], woche: woche.data || [], verpasst: verpasst.data || [], form: tf, ges: ges.data, ein: ein.data, nachr: nachr.data || [], serie: serie(vergangen.data || []), naechste: (naechste || [])[0] || null };
   }, []);
 
   const statusSetzen = async (p, status) => {
@@ -348,12 +349,13 @@ function Heute({ sportarten }) {
       <h2>Tagesform</h2>
       <div onClick=${() => setWarum(!warum)} style="cursor:pointer"><${Ring} wert=${d.form?.score} /></div>
       <p class="mitte klein" style="margin:6px 0 12px">${det.empfehlung || "Noch keine Daten. Sobald Apple Health Daten schickt, berechne ich deine Form automatisch."}</p>
+      ${det.vortag && html`<p class="mitte sehrklein gedimmt" style="margin:-6px 0 10px">Werte von gestern – der Schlaf von letzter Nacht ist noch nicht synchronisiert.</p>`}
       <div class="raster3">
         <div class="mitte"><div class="gedimmt sehrklein">HRV</div><div class="fett">${det.hrv ?? "–"}<span class="gedimmt sehrklein"> ms</span></div><div class="gedimmt sehrklein">Ø ${det.hrv_basis ?? "–"}</div></div>
         <div class="mitte"><div class="gedimmt sehrklein">Ruhepuls</div><div class="fett">${det.ruhepuls ?? "–"}</div><div class="gedimmt sehrklein">Ø ${det.ruhepuls_basis ?? "–"}</div></div>
         <div class="mitte"><div class="gedimmt sehrklein">Schlaf</div><div class="fett">${det.schlaf_h ? r1(det.schlaf_h) + " h" : "–"}</div><div class="gedimmt sehrklein">Ziel 8 h</div></div>
       </div>
-      <div class="mitte abstand"><button class="link-klein" onClick=${() => setWarum(!warum)}>${warum ? "Erklärung ausblenden" : `Warum ${d.form?.score ?? "–"}?`}</button></div>
+      ${d.form?.score !== undefined && d.form?.score !== null && html`<div class="mitte abstand"><button class="link-klein" onClick=${() => setWarum(!warum)}>${warum ? "Erklärung ausblenden" : `Warum ${d.form?.score}?`}</button></div>`}
       ${warum && html`<${TagesformErklaerung} det=${det} />`}
     </div>
 
@@ -372,6 +374,8 @@ function Heute({ sportarten }) {
     <div class="karte">
       <h2>Programm heute</h2>
       ${d.plan.length === 0 && html`<p class="gedimmt">Heute nichts geplant. Erholung ist auch Training.</p>`}
+      ${d.naechste && !d.plan.some((p) => ["kraft", "athletik", "ausdauer"].includes(p.typ) && p.status === "geplant") && html`<div class="zeile zwischen klein" style="margin-top:8px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.06)">
+        <span class="gedimmt">Nächstes Training</span><span class="fett">${TAGE[wochentag(d.naechste.datum)]} ${datumKurz(d.naechste.datum)} · ${String(d.naechste.start || "").slice(0, 5)} · ${d.naechste.titel.split(" –")[0]}</span></div>`}
       ${d.plan.map((p) => html`<${EinheitKarte} p=${p} sportFarbe=${farbe(p)} onStatus=${statusSetzen} onAendern=${neu} offen=${p.typ !== "sport"} />`)}
     </div>
 
@@ -1064,6 +1068,13 @@ function App() {
   const [sportarten, setSportarten] = useState([]);
   const [sz, setSz] = useState(0);
   const { pfad, query } = useRoute();
+  const [frisch, setFrisch] = useState(0);
+  useEffect(() => {
+    let weg = Date.now();
+    const f = () => { if (document.visibilityState === "hidden") weg = Date.now(); else if (Date.now() - weg > 60000) setFrisch((x) => x + 1); };
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  }, []);
   toastSetzen = (x) => { setT(x); clearTimeout(window.__tt); window.__tt = setTimeout(() => setT(null), 3200); };
 
   useEffect(() => {
@@ -1092,7 +1103,7 @@ function App() {
   }
   return html`
     ${toastEl}
-    <div class="app">${seite}</div>
+    <div class="app" key=${pfad + frisch}>${seite}</div>
     <nav class="nav">${tabs.map(([p, ico, txt]) => html`<a href=${"#" + p} class=${pfad === p || (p === "/heute" && !tabs.some((x) => x[0] === pfad) && !["/einstellungen", "/einrichtung"].includes(pfad)) ? "aktiv" : ""}><span class="ico">${ico}</span>${txt}</a>`)}</nav>
   `;
 }
