@@ -197,8 +197,17 @@ function UebungZeile({ u }) {
   </div>`;
 }
 
-function EinheitKarte({ p, sportFarbe, onStatus, offen = true }) {
+function EinheitKarte({ p, sportFarbe, onStatus, onAendern, offen = true }) {
   const [auf, setAuf] = useState(offen);
+  const [edit, setEdit] = useState(null);
+  const speichern = async () => {
+    const start = edit.start.length === 5 ? edit.start + ":00" : edit.start;
+    const felder = { start, start_bevorzugt: start, dauer_min: Math.max(10, parseInt(edit.dauer) || p.dauer_min || 60), verschoben_grund: null };
+    const { error } = await sb.from("geplante_einheiten").update(felder).eq("id", p.id);
+    if (error) return toast("⚠️ " + error.message);
+    setEdit(null); toast("✓ Nur dieser Termin geändert – der Kalender zieht nach");
+    onAendern && onAendern();
+  };
   const [sym, txt, kl] = STATUS[p.status] || STATUS.geplant;
   return html`<div class="einheit">
     <div class="zeile zwischen" onClick=${() => setAuf(!auf)} style="cursor:pointer">
@@ -215,7 +224,17 @@ function EinheitKarte({ p, sportFarbe, onStatus, offen = true }) {
       ${["kraft", "athletik", "ausdauer"].includes(p.typ) && p.status === "geplant" && p.datum <= heute() && html`<button class="knopf klein" onClick=${() => onStatus(p, "erledigt")}>✓ Erledigt</button>`}
       ${p.status !== "ausgefallen" && html`<button class="knopf klein" onClick=${() => onStatus(p, "ausgefallen")}>⏸ Fällt aus</button>`}
       ${p.status === "ausgefallen" && html`<button class="knopf klein" onClick=${() => onStatus(p, "geplant")}>↺ Doch nicht</button>`}
+      ${p.status === "geplant" && p.datum >= heute() && html`<button class="knopf klein" onClick=${() => setEdit({ start: String(p.start || "18:00").slice(0, 5), dauer: p.dauer_min || 60 })}>🕐 Zeit ändern</button>`}
     </div>`}
+    ${edit && html`<${Modal} titel=${`${p.titel.split(" –")[0]} · ${datumKurz(p.datum)}`} zu=${() => setEdit(null)}>
+      <p class="gedimmt klein" style="margin-top:0">Gilt nur für diesen einen Termin. Dein normaler Wochenplan bleibt gleich.</p>
+      <div class="raster2">
+        <div><label class="feld">Start</label><input class="eingabe" type="time" value=${edit.start} onInput=${(e) => setEdit({ ...edit, start: e.target.value })} /></div>
+        <div><label class="feld">Dauer (Min)</label><input class="eingabe" inputmode="numeric" value=${edit.dauer} onInput=${(e) => setEdit({ ...edit, dauer: e.target.value })} /></div>
+      </div>
+      <div class="zeile abstand">${[60, 75, 90, 120].map((m) => html`<button class="knopf klein" onClick=${() => setEdit({ ...edit, dauer: m })}>${m}′</button>`)}</div>
+      <button class="knopf primaer voll abstand" onClick=${speichern}>Speichern</button>
+    </${Modal}>`}
   </div>`;
 }
 
@@ -353,7 +372,7 @@ function Heute({ sportarten }) {
     <div class="karte">
       <h2>Programm heute</h2>
       ${d.plan.length === 0 && html`<p class="gedimmt">Heute nichts geplant. Erholung ist auch Training.</p>`}
-      ${d.plan.map((p) => html`<${EinheitKarte} p=${p} sportFarbe=${farbe(p)} onStatus=${statusSetzen} offen=${p.typ !== "sport"} />`)}
+      ${d.plan.map((p) => html`<${EinheitKarte} p=${p} sportFarbe=${farbe(p)} onStatus=${statusSetzen} onAendern=${neu} offen=${p.typ !== "sport"} />`)}
     </div>
 
     ${d.ein?.kcal_ziel && html`<div class="karte">
@@ -387,7 +406,7 @@ function Woche({ sportarten }) {
   const [start, setStart] = useState(montag(heute()));
   const [detail, setDetail] = useState(null);
   const [kal, setKal] = useState(null);
-  const [d] = useLaden(async () => {
+  const [d, neuLaden] = useLaden(async () => {
     const ende = plusTage(start, 6);
     const [plan, einheiten, slots, ges] = await Promise.all([
       sb.from("geplante_einheiten").select("*").eq("woche", start).order("start"),
@@ -453,7 +472,9 @@ function Woche({ sportarten }) {
         <div class="code abstand">${kal}</div><button class="knopf klein abstand" onClick=${() => kopieren(kal)}>Link kopieren</button></div>`}
     `}
     ${detail && html`<${Modal} titel=${`${TAGE_LANG[wochentag(detail.datum)]}, ${datumKurz(detail.datum)}`} zu=${() => setDetail(null)}>
-      <${EinheitKarte} p=${detail} sportFarbe=${farbeVon(detail)} />
+      <${EinheitKarte} p=${detail} sportFarbe=${farbeVon(detail)}
+        onStatus=${async (p, status) => { await sb.from("geplante_einheiten").update({ status }).eq("id", p.id); setDetail(null); neuLaden(); }}
+        onAendern=${() => { setDetail(null); neuLaden(); }} />
     </${Modal}>`}
   `;
 }
