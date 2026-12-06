@@ -23,11 +23,26 @@ body {
   font-size: 16px; line-height: 1.45; min-height: 100vh; overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
-body::before, body::after {
-  content: ""; position: fixed; z-index: -1; border-radius: 50%; filter: blur(90px); opacity: 0.55; pointer-events: none;
+/* Lebendiger Hintergrund: Farbverlauf + langsam treibende Lichtkugeln */
+html { background: #07080f; }
+body {
+  background:
+    radial-gradient(1200px 700px at 10% -10%, rgba(124, 58, 237, 0.35), transparent 60%),
+    radial-gradient(900px 600px at 110% 30%, rgba(16, 200, 180, 0.22), transparent 60%),
+    radial-gradient(900px 700px at 50% 120%, rgba(236, 72, 153, 0.22), transparent 60%),
+    linear-gradient(180deg, #0b0a1f 0%, #07080f 55%, #0a0d18 100%);
+  background-attachment: fixed;
 }
-body::before { width: 420px; height: 420px; top: -120px; left: -140px; background: radial-gradient(circle, #5b3df5 0%, transparent 70%); }
-body::after { width: 380px; height: 380px; bottom: 60px; right: -160px; background: radial-gradient(circle, #138a85 0%, transparent 70%); }
+body::before, body::after, .licht {
+  content: ""; position: fixed; z-index: -1; border-radius: 50%; filter: blur(80px); pointer-events: none; will-change: transform;
+}
+body::before { width: 460px; height: 460px; top: -140px; left: -150px; background: radial-gradient(circle, #7c3aed 0%, transparent 70%); opacity: 0.75; animation: treiben1 22s ease-in-out infinite alternate; }
+body::after { width: 420px; height: 420px; bottom: 40px; right: -170px; background: radial-gradient(circle, #10c8b4 0%, transparent 70%); opacity: 0.6; animation: treiben2 26s ease-in-out infinite alternate; }
+.licht { width: 360px; height: 360px; top: 45%; left: 30%; background: radial-gradient(circle, #ec4899 0%, transparent 70%); opacity: 0.35; animation: treiben3 30s ease-in-out infinite alternate; }
+@keyframes treiben1 { to { transform: translate(120px, 160px) scale(1.15); } }
+@keyframes treiben2 { to { transform: translate(-140px, -200px) scale(1.1); } }
+@keyframes treiben3 { to { transform: translate(-120px, 120px) scale(0.9); } }
+@media (prefers-reduced-motion: reduce) { body::before, body::after, .licht { animation: none; } }
 
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--accent2); }
@@ -40,8 +55,9 @@ a { color: var(--accent2); }
 .kopf-aktionen { display: flex; gap: 8px; }
 
 .karte {
-  background: var(--glass); border: 1px solid var(--border); border-radius: var(--radius);
-  backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: var(--radius);
+  backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
   padding: 18px; margin-bottom: 14px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
 }
 .karte h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 650; margin: 0 0 12px; }
@@ -99,13 +115,23 @@ label.feld { display: block; font-size: 13px; color: var(--muted); margin: 10px 
 
 .nav {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 10px);
-  width: min(620px, calc(100% - 24px)); display: flex; justify-content: space-around; padding: 8px 6px;
-  background: rgba(20, 22, 34, 0.6); border: 1px solid var(--border); border-radius: 26px;
-  backdrop-filter: blur(28px) saturate(160%); -webkit-backdrop-filter: blur(28px) saturate(160%); z-index: 50;
+  width: min(620px, calc(100% - 24px)); display: flex; justify-content: space-around; padding: 7px;
+  background:
+    linear-gradient(120deg, rgba(124, 58, 237, 0.35), rgba(59, 90, 246, 0.22) 45%, rgba(16, 200, 180, 0.28)),
+    rgba(18, 18, 36, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 28px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 30px rgba(124, 58, 237, 0.25);
+  backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); z-index: 50;
 }
-.nav a { flex: 1; text-decoration: none; color: var(--faint); display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; font-weight: 600; padding: 4px 0; border-radius: 16px; }
-.nav a .ico { font-size: 20px; line-height: 1; }
-.nav a.aktiv { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.nav a { flex: 1; text-decoration: none; color: rgba(255, 255, 255, 0.6); display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; font-weight: 650; padding: 6px 0; border-radius: 20px; transition: background 0.25s, color 0.25s, transform 0.15s; }
+.nav a:active { transform: scale(0.94); }
+.nav a .ico { font-size: 20px; line-height: 1; transition: transform 0.25s; }
+.nav a.aktiv {
+  color: #fff;
+  background: linear-gradient(135deg, rgba(167, 139, 250, 0.55), rgba(45, 212, 191, 0.45));
+  box-shadow: 0 4px 18px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.nav a.aktiv .ico { transform: translateY(-1px) scale(1.12); }
 
 .segment { display: flex; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border); border-radius: 14px; padding: 3px; margin-bottom: 14px; }
 .segment button { flex: 1; border: none; background: none; padding: 8px; border-radius: 11px; font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; }

@@ -1,5 +1,5 @@
 // Service Worker: immer zuerst die neueste Version laden, offline den letzten Stand zeigen
-const CACHE = "coach-v1";
+const CACHE = "coach-v2";
 self.addEventListener("install", (e) => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {
