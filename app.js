@@ -4,6 +4,7 @@
 import { h, render } from "https://esm.sh/preact@10.24.3";
 import { useState, useEffect, useRef, useMemo } from "https://esm.sh/preact@10.24.3/hooks";
 import htm from "https://esm.sh/htm@3.1.1";
+import { createPortal } from "https://esm.sh/preact@10.24.3/compat";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import Chart from "https://esm.sh/chart.js@4.4.4/auto";
 import { marked } from "https://esm.sh/marked@14.1.2";
@@ -162,12 +163,13 @@ function Diagramm({ config, hoehe = 210 }) {
 }
 
 function Modal({ titel, zu, children }) {
-  return html`<div class="modal-hg" onClick=${(e) => e.target === e.currentTarget && zu()}>
+  // Über der ganzen App anzeigen (Glas-Karten würden das Fenster sonst einschliessen)
+  return createPortal(html`<div class="modal-hg" onClick=${(e) => e.target === e.currentTarget && zu()}>
     <div class="modal">
       <div class="zeile zwischen" style="margin-bottom:12px"><h3 style="margin:0">${titel}</h3><button class="knopf rund" onClick=${zu}>✕</button></div>
       ${children}
     </div>
-  </div>`;
+  </div>`, document.body);
 }
 
 function Kopf({ titel, unter, children }) {
@@ -205,7 +207,7 @@ function EinheitKarte({ p, sportFarbe, onStatus, onAendern, offen = true }) {
     const felder = { start, start_bevorzugt: start, dauer_min: Math.max(10, parseInt(edit.dauer) || p.dauer_min || 60), verschoben_grund: null };
     const { error } = await sb.from("geplante_einheiten").update(felder).eq("id", p.id);
     if (error) return toast("⚠️ " + error.message);
-    setEdit(null); toast("✓ Nur dieser Termin geändert – der Kalender zieht nach");
+    setEdit({ ...edit, gespeichert: true });
     onAendern && onAendern();
   };
   const [sym, txt, kl] = STATUS[p.status] || STATUS.geplant;
@@ -233,7 +235,12 @@ function EinheitKarte({ p, sportFarbe, onStatus, onAendern, offen = true }) {
         <div><label class="feld">Dauer (Min)</label><input class="eingabe" inputmode="numeric" value=${edit.dauer} onInput=${(e) => setEdit({ ...edit, dauer: e.target.value })} /></div>
       </div>
       <div class="zeile abstand">${[60, 75, 90, 120].map((m) => html`<button class="knopf klein" onClick=${() => setEdit({ ...edit, dauer: m })}>${m}′</button>`)}</div>
-      <button class="knopf primaer voll abstand" onClick=${speichern}>Speichern</button>
+      ${edit.gespeichert ? html`<div class="einheit abstand" style="border-color:rgba(74,222,128,0.4)">
+          <div class="fett klein">✓ Gespeichert – nur für diesen Termin</div>
+          <div class="gedimmt sehrklein" style="margin:4px 0 10px">Das iPhone holt den Kalender selbst ca. alle 15 Min. Sofort geht's so: Kalender öffnen → unten «Kalender» → in der Liste nach unten ziehen.</div>
+          <div class="zeile"><a class="knopf klein primaer" href="calshow://" style="text-decoration:none">📅 Kalender öffnen</a><button class="knopf klein" onClick=${() => setEdit(null)}>Fertig</button></div>
+        </div>`
+      : html`<button class="knopf primaer voll abstand" onClick=${speichern}>Speichern</button>`}
     </${Modal}>`}
   </div>`;
 }
@@ -337,6 +344,7 @@ function Heute({ sportarten }) {
 
   return html`
     <${Kopf} titel="Hoi Luc" unter=${datumLang(h)}>
+      <a class="knopf rund" href="shortcuts://run-shortcut?name=Coach%20Termine" title="Apple Health & Termine senden" style="text-decoration:none">⌚︎</a>
       <button class="knopf rund" onClick=${synchronisieren} title="Synchronisieren">${syncLaeuft ? html`<span class="laden"></span>` : "↻"}</button>
       <a class="knopf rund" href="#/einstellungen" style="text-decoration:none">⚙︎</a>
     </${Kopf}>
@@ -867,6 +875,8 @@ function Einstellungen({ sportarten, sportartenNeu }) {
       <div class="zeile zwischen klein" style="padding:5px 0"><span>Claude (KI)</span><span class=${st.anthropic_key ? "chip gut" : "chip schlecht"}>${st.anthropic_key ? "✓ " + st.modell : "Schlüssel fehlt"}</span></div>
       <div class="zeile zwischen klein" style="padding:5px 0"><span>KI-Kosten</span><span class="fett">Woche ${st.kosten?.woche?.toFixed(2) ?? "–"} $ · Monat ${st.kosten?.monat?.toFixed(2) ?? "–"} $</span></div>
       <div class="zeile abstand" style="flex-wrap:wrap">
+        <a class="knopf klein" href="shortcuts://run-shortcut?name=Coach%20Termine" style="text-decoration:none">⌚︎ Health & Termine senden</a>
+        <a class="knopf klein" href="calshow://" style="text-decoration:none">📅 Kalender öffnen</a>
         <button class="knopf klein" onClick=${() => aktion("ntfy", async () => { await api("ntfy_test"); toast("📲 Test-Push gesendet"); })}>${laeuft === "ntfy" ? html`<span class="laden"></span>` : "Push testen"}</button>
         <button class="knopf klein" onClick=${() => aktion("sync", async () => { const r = await api("sync"); toast(`🔄 ${r.neu || 0} neu, ${r.saetze || 0} Sätze`); neu(); })}>${laeuft === "sync" ? html`<span class="laden"></span>` : "Jetzt synchronisieren"}</button>
         <button class="knopf klein" onClick=${() => aktion("hevy", async () => { const r = await api("hevy_sync"); toast(r.aktiv ? `🏋️ Hevy: ${(r.ergebnis || []).filter((x) => x.ok).length} Routinen aktualisiert` : "⚠️ " + r.hinweis); neu(); })}>${laeuft === "hevy" ? html`<span class="laden"></span>` : "Hevy aktualisieren"}</button>
