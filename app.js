@@ -223,6 +223,7 @@ function EinheitKarte({ p, sportFarbe, onStatus, onAendern, offen = true }) {
       <span class="chip ${kl}">${sym} ${txt}</span>
     </div>
     ${p.notiz && html`<div class="sehrklein abstand" style="color:#93c5fd">ℹ️ ${p.notiz}</div>`}
+    ${p.form_anpassung && html`<div class="sehrklein abstand" style="color:#fbbf24">🔋 ${p.form_anpassung} Hevy ist angepasst.</div>`}
     ${p.verschoben_grund && html`<div class="sehrklein abstand" style="color:${p.verschoben_grund.startsWith("Konflikt") ? "#f87171" : "#fbbf24"}">🗓️ ${p.verschoben_grund}</div>`}
     ${auf && (p.uebungen || []).length > 0 && html`<div class="abstand">${p.uebungen.map((u) => html`<${UebungZeile} u=${u} />`)}</div>`}
     ${p.verschoben_grund && p.verschoben_grund.startsWith("Konflikt") && p.status === "geplant" && html`<a class="knopf klein abstand" href="shortcuts://run-shortcut?name=Coach%20Termine" style="text-decoration:none">🗓️ Termine neu prüfen</a>`}
