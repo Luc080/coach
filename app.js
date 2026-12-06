@@ -200,6 +200,10 @@ function UebungZeile({ u }) {
 }
 
 function EinheitKarte({ p, sportFarbe, onStatus, onAendern, offen = true }) {
+  const entfernen = async () => {
+    if (!confirm(`«${p.titel}» entfernen? Der Plan rundherum wird wieder normal.`)) return;
+    try { await api("einheit_entfernen", { id: p.id }); toast("🗑 Entfernt – Plan aktualisiert"); onAendern && onAendern(); } catch (e) { toast("⚠️ " + e.message); }
+  };
   const [auf, setAuf] = useState(offen);
   const [edit, setEdit] = useState(null);
   const speichern = async () => {
@@ -218,15 +222,17 @@ function EinheitKarte({ p, sportFarbe, onStatus, onAendern, offen = true }) {
       </div>
       <span class="chip ${kl}">${sym} ${txt}</span>
     </div>
+    ${p.notiz && html`<div class="sehrklein abstand" style="color:#93c5fd">ℹ️ ${p.notiz}</div>`}
     ${p.verschoben_grund && html`<div class="sehrklein abstand" style="color:${p.verschoben_grund.startsWith("Konflikt") ? "#f87171" : "#fbbf24"}">🗓️ ${p.verschoben_grund}</div>`}
     ${auf && (p.uebungen || []).length > 0 && html`<div class="abstand">${p.uebungen.map((u) => html`<${UebungZeile} u=${u} />`)}</div>`}
     ${p.verschoben_grund && p.verschoben_grund.startsWith("Konflikt") && p.status === "geplant" && html`<a class="knopf klein abstand" href="shortcuts://run-shortcut?name=Coach%20Termine" style="text-decoration:none">🗓️ Termine neu prüfen</a>`}
     ${onStatus && p.status !== "erledigt" && html`<div class="zeile abstand" style="flex-wrap:wrap">
-      ${["kraft", "athletik", "ausdauer"].includes(p.typ) && p.status === "verpasst" && html`<button class="knopf klein" onClick=${() => onStatus(p, "erledigt")}>✓ Doch trainiert</button>`}
-      ${["kraft", "athletik", "ausdauer"].includes(p.typ) && p.status === "geplant" && p.datum <= heute() && html`<button class="knopf klein" onClick=${() => onStatus(p, "erledigt")}>✓ Erledigt</button>`}
+      ${["kraft", "athletik", "ausdauer", "event"].includes(p.typ) && p.status === "verpasst" && html`<button class="knopf klein" onClick=${() => onStatus(p, "erledigt")}>✓ Doch trainiert</button>`}
+      ${["kraft", "athletik", "ausdauer", "event"].includes(p.typ) && p.status === "geplant" && p.datum <= heute() && html`<button class="knopf klein" onClick=${() => onStatus(p, "erledigt")}>✓ Erledigt</button>`}
       ${p.status !== "ausgefallen" && html`<button class="knopf klein" onClick=${() => onStatus(p, "ausgefallen")}>⏸ Fällt aus</button>`}
       ${p.status === "ausgefallen" && html`<button class="knopf klein" onClick=${() => onStatus(p, "geplant")}>↺ Doch nicht</button>`}
       ${p.status === "geplant" && p.datum >= heute() && html`<button class="knopf klein" onClick=${() => setEdit({ start: String(p.start || "18:00").slice(0, 5), dauer: p.dauer_min || 60 })}>🕐 Zeit ändern</button>`}
+      ${p.manuell && html`<button class="knopf klein gefahr" onClick=${entfernen}>🗑 Entfernen</button>`}
     </div>`}
     ${edit && html`<${Modal} titel=${`${p.titel.split(" –")[0]} · ${datumKurz(p.datum)}`} zu=${() => setEdit(null)}>
       <p class="gedimmt klein" style="margin-top:0">Gilt nur für diesen einen Termin. Dein normaler Wochenplan bleibt gleich.</p>
@@ -419,6 +425,19 @@ function Woche({ sportarten }) {
   const [start, setStart] = useState(wochentag(heute()) === 7 && new Date().getHours() >= 18 ? plusTage(montag(heute()), 7) : montag(heute()));
   const [detail, setDetail] = useState(null);
   const [kal, setKal] = useState(null);
+  const [neu, setNeu] = useState(null);
+  const [speichert, setSpeichert] = useState(false);
+  const neuSpeichern = async () => {
+    if (!neu.titel.trim()) return toast("Bitte einen Titel eingeben");
+    setSpeichert(true);
+    try {
+      const r = await api("einheit_hinzufuegen", neu);
+      const n = (r.aenderungen || []).filter((a) => !a.startsWith("Eigene Einheit")).length;
+      toast(`✓ Eingeplant${n ? ` · ${n} Anpassung${n > 1 ? "en" : ""} rundherum` : ""}`);
+      setNeu(null); setStart(montag(neu.datum)); neuLaden();
+    } catch (e) { toast("⚠️ " + e.message); }
+    setSpeichert(false);
+  };
   const [d, neuLaden] = useLaden(async () => {
     const ende = plusTage(start, 6);
     const [plan, einheiten, slots, ges] = await Promise.all([
@@ -433,7 +452,7 @@ function Woche({ sportarten }) {
   const kalender = async () => {
     try { const s = await api("status"); setKal(s.kalender_url); } catch (e) { toast("⚠️ " + e.message); }
   };
-  const farbeVon = (p) => sportarten.find((s) => s.name === (p.typ === "kraft" ? "Gym" : p.typ === "athletik" ? "Athletik" : p.titel.split(" ")[0]))?.farbe || "#8b7cff";
+  const farbeVon = (p) => p.typ === "event" ? (sportarten.find((s) => s.name === p.uebungen?.[0]?.sportart)?.farbe || "#ff7a59") : sportarten.find((s) => s.name === (p.typ === "kraft" ? "Gym" : p.typ === "athletik" ? "Athletik" : p.titel.split(" ")[0]))?.farbe || "#8b7cff";
 
   const tage = [...Array(7)].map((_, i) => plusTage(start, i));
   const tagWerte = (tag) => {
@@ -452,6 +471,7 @@ function Woche({ sportarten }) {
   const maxKcal = d ? Math.max(800, ...tage.map((t) => tagWerte(t).kcal)) : 800;
   return html`
     <${Kopf} titel="Woche" unter=${`${datumKurz(start)} – ${datumKurz(plusTage(start, 6))}`}>
+      <button class="knopf rund" onClick=${() => setNeu({ titel: "", sportart: "Laufen", datum: plusTage(start, 6) >= heute() && start > heute() ? start : heute(), start: "10:00", dauer_min: 60, rpe: 6, wettkampf: false })} title="Einheit eintragen">＋</button>
       <button class="knopf rund" onClick=${() => setStart(plusTage(start, -7))}>‹</button>
       <button class="knopf rund" onClick=${() => setStart(plusTage(start, 7))}>›</button>
     </${Kopf}>
@@ -484,6 +504,20 @@ function Woche({ sportarten }) {
         <a class="knopf primaer voll" href=${kal}>Kalender abonnieren</a>
         <div class="code abstand">${kal}</div><button class="knopf klein abstand" onClick=${() => kopieren(kal)}>Link kopieren</button></div>`}
     `}
+    ${neu && html`<${Modal} titel="Einheit eintragen" zu=${() => setNeu(null)}>
+      <p class="gedimmt klein" style="margin-top:0">Für einmalige Sachen wie einen Lauf, ein Turnier oder eine Velotour. Der Plan passt sich rundherum an (z. B. keine Sprünge am Vortag).</p>
+      <label class="feld">Titel</label><input class="eingabe" placeholder="z. B. Zürcher Silvesterlauf (9 km)" value=${neu.titel} onInput=${(e) => setNeu({ ...neu, titel: e.target.value })} />
+      <div class="raster2">
+        <div><label class="feld">Datum</label><input class="eingabe" type="date" value=${neu.datum} onInput=${(e) => setNeu({ ...neu, datum: e.target.value })} /></div>
+        <div><label class="feld">Sportart</label><select class="eingabe" value=${neu.sportart} onChange=${(e) => setNeu({ ...neu, sportart: e.target.value })}>${sportarten.map((x) => html`<option value=${x.name}>${x.name}</option>`)}</select></div>
+        <div><label class="feld">Start</label><input class="eingabe" type="time" value=${neu.start} onInput=${(e) => setNeu({ ...neu, start: e.target.value })} /></div>
+        <div><label class="feld">Dauer (Min)</label><input class="eingabe" inputmode="numeric" value=${neu.dauer_min} onInput=${(e) => setNeu({ ...neu, dauer_min: e.target.value })} /></div>
+      </div>
+      <label class="feld">Wie hart?</label>
+      <div class="segment" style="margin-bottom:6px">${[[4, "Locker"], [6, "Mittel"], [9, "Hart"]].map(([w, t]) => html`<button class=${Number(neu.rpe) === w ? "aktiv" : ""} onClick=${() => setNeu({ ...neu, rpe: w })}>${t}</button>`)}</div>
+      <label class="zeile abstand"><input type="checkbox" checked=${neu.wettkampf} onChange=${(e) => setNeu({ ...neu, wettkampf: e.target.checked, rpe: e.target.checked ? 9 : neu.rpe })} /> Wettkampf 🏁</label>
+      <button class="knopf primaer voll abstand" onClick=${neuSpeichern} disabled=${speichert}>${speichert ? html`<span class="laden"></span>` : "Eintragen"}</button>
+    </${Modal}>`}
     ${detail && html`<${Modal} titel=${`${TAGE_LANG[wochentag(detail.datum)]}, ${datumKurz(detail.datum)}`} zu=${() => setDetail(null)}>
       <${EinheitKarte} p=${detail} sportFarbe=${farbeVon(detail)}
         onStatus=${async (p, status) => { await sb.from("geplante_einheiten").update({ status }).eq("id", p.id); setDetail(null); neuLaden(); }}
