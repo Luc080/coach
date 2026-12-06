@@ -270,7 +270,7 @@ function Anmeldung() {
     if (error) toast("⚠️ " + (error.message === "Invalid login credentials" ? "E-Mail oder Passwort falsch" : error.message));
   };
   return html`<div class="app" style="padding-top:calc(var(--safe-top) + 80px)">
-    <div class="mitte" style="font-size:56px">🏋️</div>
+    <div class="mitte"><img src="icon-192.png" alt="" width="84" height="84" style="border-radius:22px;box-shadow:0 10px 40px rgba(124,58,237,0.35)" /></div>
     <h1 class="mitte" style="margin:8px 0 4px">Coach</h1>
     <p class="mitte gedimmt">Dein persönlicher Trainer</p>
     <form class="karte abstand" onSubmit=${los}>
@@ -407,7 +407,8 @@ function Heute({ sportarten }) {
 // WOCHE
 // ---------------------------------------------------------------------
 function Woche({ sportarten }) {
-  const [start, setStart] = useState(montag(heute()));
+  // Sonntagabend: gleich die kommende Woche zeigen
+  const [start, setStart] = useState(wochentag(heute()) === 7 && new Date().getHours() >= 18 ? plusTage(montag(heute()), 7) : montag(heute()));
   const [detail, setDetail] = useState(null);
   const [kal, setKal] = useState(null);
   const [d, neuLaden] = useLaden(async () => {
