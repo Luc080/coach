@@ -315,10 +315,11 @@ function Heute({ sportarten }) {
       sb.from("nachrichten").select("*").not("typ", "in", "(chat_user,chat_coach)").order("zeit", { ascending: false }).limit(4),
       sb.from("geplante_einheiten").select("datum, status").in("typ", ["kraft", "athletik", "ausdauer"]).lt("datum", h).order("datum", { ascending: false }).limit(60),
     ]);
+    const { data: pausen } = await sb.from("pausen").select("*").lte("von", h).gte("bis", h);
     const { data: naechste } = await sb.from("geplante_einheiten").select("*").gt("datum", h).in("typ", ["kraft", "athletik", "ausdauer"]).eq("status", "geplant").order("datum").order("start").limit(1);
     let tf = form.data;
     if (!tf) { try { tf = await api("tagesform"); } catch (_) { tf = null; } }
-    return { plan: plan.data || [], woche: woche.data || [], verpasst: verpasst.data || [], form: tf, ges: ges.data, ein: ein.data, nachr: nachr.data || [], serie: serie(vergangen.data || []), naechste: (naechste || [])[0] || null };
+    return { plan: plan.data || [], woche: woche.data || [], verpasst: verpasst.data || [], form: tf, ges: ges.data, ein: ein.data, nachr: nachr.data || [], serie: serie(vergangen.data || []), naechste: (naechste || [])[0] || null, pausen: pausen || [] };
   }, []);
 
   const statusSetzen = async (p, status) => {
@@ -359,6 +360,11 @@ function Heute({ sportarten }) {
     ${einrichtungFehlt && html`<a href="#/einrichtung" style="text-decoration:none;color:inherit"><div class="karte" style="border-color:rgba(139,124,255,0.5)">
       <div class="zeile zwischen"><div><div class="fett">🚀 Einrichtung abschliessen</div><div class="gedimmt klein">Strava, Push, Apple Health und Kalender verbinden</div></div><span>›</span></div>
     </div></a>`}
+
+    ${d.pausen.map((pz) => html`<a href="#/woche" style="text-decoration:none;color:inherit"><div class="karte" style="border-color:rgba(251,191,36,0.5)">
+      <div class="fett">🤕 Pause bis ${datumKurz(pz.bis)}${pz.grund ? ` – ${pz.grund}` : ""}</div>
+      <div class="gedimmt klein">${{ gym: "Gym", training: "Gym, Athletik und Ausdauer", alles: "Alles Training" }[pz.umfang] || "Training"} fällt aus. Gute Besserung! Ändern oder beenden unter «Woche».</div>
+    </div></a>`)}
 
     <div class="karte">
       <h2>Tagesform</h2>
@@ -428,6 +434,21 @@ function Woche({ sportarten }) {
   const [kal, setKal] = useState(null);
   const [neu, setNeu] = useState(null);
   const [speichert, setSpeichert] = useState(false);
+  const [pause, setPause] = useState(null);
+  const pauseSpeichern = async () => {
+    if (pause.bis < pause.von) return toast("«Bis» liegt vor «Von»");
+    setSpeichert(true);
+    try {
+      const r = await api("pause_speichern", pause);
+      toast(`⏸ Pause eingetragen${r.einheiten ? ` · ${r.einheiten} Einheit${r.einheiten > 1 ? "en" : ""} fallen aus` : ""}`);
+      setPause(null); neuLaden();
+    } catch (e) { toast("⚠️ " + e.message); }
+    setSpeichert(false);
+  };
+  const pauseEntfernen = async (pz) => {
+    if (!confirm(`Pause${pz.grund ? ` «${pz.grund}»` : ""} beenden? Ab heute wird wieder normal geplant.`)) return;
+    try { await api("pause_entfernen", { id: pz.id }); toast("✓ Pause beendet – Plan wieder aktiv"); neuLaden(); } catch (e) { toast("⚠️ " + e.message); }
+  };
   const neuSpeichern = async () => {
     if (!neu.titel.trim()) return toast("Bitte einen Titel eingeben");
     setSpeichert(true);
@@ -441,13 +462,14 @@ function Woche({ sportarten }) {
   };
   const [d, neuLaden] = useLaden(async () => {
     const ende = plusTage(start, 6);
-    const [plan, einheiten, slots, ges] = await Promise.all([
+    const [plan, einheiten, slots, ges, pausen] = await Promise.all([
       sb.from("geplante_einheiten").select("*").eq("woche", start).order("start"),
       sb.from("einheiten").select("*, sportarten(name, farbe)").gte("datum", start).lte("datum", ende),
       sb.from("wochenslots").select("*"),
       sb.from("gesundheit_tag").select("datum, aktiv_kcal").gte("datum", start).lte("datum", ende),
+      sb.from("pausen").select("*").gte("bis", plusTage(heute(), -1)).order("von"),
     ]);
-    return { plan: plan.data || [], einheiten: einheiten.data || [], slots: slots.data || [], ges: ges.data || [] };
+    return { plan: plan.data || [], einheiten: einheiten.data || [], slots: slots.data || [], ges: ges.data || [], pausen: pausen.data || [] };
   }, [start]);
 
   const kalender = async () => {
@@ -472,6 +494,7 @@ function Woche({ sportarten }) {
   const maxKcal = d ? Math.max(800, ...tage.map((t) => tagWerte(t).kcal)) : 800;
   return html`
     <${Kopf} titel="Woche" unter=${`${datumKurz(start)} – ${datumKurz(plusTage(start, 6))}`}>
+      <button class="knopf rund" onClick=${() => setPause({ grund: "", von: heute(), bis: plusTage(heute(), 6), umfang: "gym" })} title="Pause eintragen (Verletzung, krank)">🤕</button>
       <button class="knopf rund" onClick=${() => setNeu({ titel: "", sportart: "Laufen", datum: plusTage(start, 6) >= heute() && start > heute() ? start : heute(), start: "10:00", dauer_min: 60, rpe: 6, wettkampf: false })} title="Einheit eintragen">＋</button>
       <button class="knopf rund" onClick=${() => setStart(plusTage(start, -7))}>‹</button>
       <button class="knopf rund" onClick=${() => setStart(plusTage(start, 7))}>›</button>
@@ -505,6 +528,24 @@ function Woche({ sportarten }) {
         <a class="knopf primaer voll" href=${kal}>Kalender abonnieren</a>
         <div class="code abstand">${kal}</div><button class="knopf klein abstand" onClick=${() => kopieren(kal)}>Link kopieren</button></div>`}
     `}
+    ${d?.pausen?.length > 0 && html`<div class="karte">
+      ${d.pausen.map((pz) => html`<div class="zeile zwischen" style="gap:10px;margin:4px 0">
+        <div><div class="fett">🤕 Pause${pz.grund ? ` – ${pz.grund}` : ""}</div><div class="gedimmt sehrklein">${datumKurz(pz.von)} – ${datumKurz(pz.bis)} · ${{ gym: "nur Gym", training: "Gym, Athletik, Ausdauer", alles: "alles" }[pz.umfang] || pz.umfang} fällt aus</div></div>
+        <button class="knopf klein" onClick=${() => pauseEntfernen(pz)}>Beenden</button>
+      </div>`)}
+    </div>`}
+    ${pause && html`<${Modal} titel="Pause eintragen" zu=${() => setPause(null)}>
+      <p class="gedimmt klein" style="margin-top:0">Für Verletzungen oder Krankheit. Die Einheiten fallen aus, zählen aber nicht als verpasst, und der Wochenbericht kritisiert dich nicht dafür.</p>
+      <label class="feld">Grund (optional)</label><input class="eingabe" placeholder="z. B. Finger verletzt" value=${pause.grund} onInput=${(e) => setPause({ ...pause, grund: e.target.value })} />
+      <div class="raster2">
+        <div><label class="feld">Von</label><input class="eingabe" type="date" value=${pause.von} onInput=${(e) => setPause({ ...pause, von: e.target.value })} /></div>
+        <div><label class="feld">Bis</label><input class="eingabe" type="date" value=${pause.bis} onInput=${(e) => setPause({ ...pause, bis: e.target.value })} /></div>
+      </div>
+      <label class="feld">Was fällt aus?</label>
+      <div class="segment" style="margin-bottom:6px">${[["gym", "Nur Gym"], ["training", "Gym + Athletik"], ["alles", "Alles"]].map(([w, t]) => html`<button class=${pause.umfang === w ? "aktiv" : ""} onClick=${() => setPause({ ...pause, umfang: w })}>${t}</button>`)}</div>
+      <p class="gedimmt sehrklein">Weisst du noch nicht, wie lange? Wähl einfach ein paar Tage und beende die Pause früher oder trag eine neue ein.</p>
+      <button class="knopf primaer voll abstand" onClick=${pauseSpeichern} disabled=${speichert}>${speichert ? html`<span class="laden"></span>` : "Pause eintragen"}</button>
+    </${Modal}>`}
     ${neu && html`<${Modal} titel="Einheit eintragen" zu=${() => setNeu(null)}>
       <p class="gedimmt klein" style="margin-top:0">Für einmalige Sachen wie einen Lauf, ein Turnier oder eine Velotour. Der Plan passt sich rundherum an (z. B. keine Sprünge am Vortag).</p>
       <label class="feld">Titel</label><input class="eingabe" placeholder="z. B. Zürcher Silvesterlauf (9 km)" value=${neu.titel} onInput=${(e) => setNeu({ ...neu, titel: e.target.value })} />
