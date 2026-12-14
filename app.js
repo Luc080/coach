@@ -206,6 +206,22 @@ function EinheitKarte({ p, sportFarbe, onStatus, onAendern, offen = true }) {
   };
   const [auf, setAuf] = useState(offen);
   const [edit, setEdit] = useState(null);
+  const [ausfall, setAusfall] = useState(null);
+  const GRUENDE = [["Verletzung", "🤕 Verletzung"], ["Krank", "🤒 Krank"], ["Keine Zeit", "⏰ Keine Zeit"], ["Anderes", "Anderes"]];
+  const ausfallSpeichern = async () => {
+    const text = `⏸ Fällt aus – ${ausfall.grund}${ausfall.detail.trim() ? `: ${ausfall.detail.trim()}` : ""}`;
+    const { error } = await sb.from("geplante_einheiten").update({ status: "ausgefallen", verschoben_grund: text }).eq("id", p.id);
+    if (error) return toast("⚠️ " + error.message);
+    toast("⏸ Fällt aus – " + ausfall.grund);
+    setAusfall(null);
+    onAendern ? onAendern() : onStatus && onStatus(p, "ausgefallen");
+  };
+  const dochNicht = async () => {
+    const { error } = await sb.from("geplante_einheiten").update({ status: "geplant", verschoben_grund: null }).eq("id", p.id);
+    if (error) return toast("⚠️ " + error.message);
+    toast("↺ Wieder geplant");
+    onAendern ? onAendern() : onStatus && onStatus(p, "geplant");
+  };
   const speichern = async () => {
     const start = edit.start.length === 5 ? edit.start + ":00" : edit.start;
     const felder = { start, start_bevorzugt: start, dauer_min: Math.max(10, parseInt(edit.dauer) || p.dauer_min || 60), verschoben_grund: null };
@@ -224,17 +240,24 @@ function EinheitKarte({ p, sportFarbe, onStatus, onAendern, offen = true }) {
     </div>
     ${p.notiz && html`<div class="sehrklein abstand" style="color:#93c5fd">ℹ️ ${p.notiz}</div>`}
     ${p.form_anpassung && html`<div class="sehrklein abstand" style="color:#fbbf24">🔋 ${p.form_anpassung} Hevy ist angepasst.</div>`}
-    ${p.verschoben_grund && html`<div class="sehrklein abstand" style="color:${p.verschoben_grund.startsWith("Konflikt") ? "#f87171" : "#fbbf24"}">🗓️ ${p.verschoben_grund}</div>`}
+    ${p.verschoben_grund && html`<div class="sehrklein abstand" style="color:${p.verschoben_grund.startsWith("Konflikt") ? "#f87171" : "#fbbf24"}">${p.verschoben_grund.startsWith("⏸") ? "" : "🗓️ "}${p.verschoben_grund}</div>`}
     ${auf && (p.uebungen || []).length > 0 && html`<div class="abstand">${p.uebungen.map((u) => html`<${UebungZeile} u=${u} />`)}</div>`}
     ${p.verschoben_grund && p.verschoben_grund.startsWith("Konflikt") && p.status === "geplant" && html`<a class="knopf klein abstand" href="shortcuts://run-shortcut?name=Coach%20Termine" style="text-decoration:none">🗓️ Termine neu prüfen</a>`}
     ${onStatus && p.status !== "erledigt" && html`<div class="zeile abstand" style="flex-wrap:wrap">
       ${["kraft", "athletik", "ausdauer", "event"].includes(p.typ) && p.status === "verpasst" && html`<button class="knopf klein" onClick=${() => onStatus(p, "erledigt")}>✓ Doch trainiert</button>`}
       ${["kraft", "athletik", "ausdauer", "event"].includes(p.typ) && p.status === "geplant" && p.datum <= heute() && html`<button class="knopf klein" onClick=${() => onStatus(p, "erledigt")}>✓ Erledigt</button>`}
-      ${p.status !== "ausgefallen" && html`<button class="knopf klein" onClick=${() => onStatus(p, "ausgefallen")}>⏸ Fällt aus</button>`}
-      ${p.status === "ausgefallen" && html`<button class="knopf klein" onClick=${() => onStatus(p, "geplant")}>↺ Doch nicht</button>`}
+      ${p.status !== "ausgefallen" && html`<button class="knopf klein" onClick=${() => setAusfall({ grund: "Verletzung", detail: "" })}>⏸ Fällt aus</button>`}
+      ${p.status === "ausgefallen" && html`<button class="knopf klein" onClick=${dochNicht}>↺ Doch nicht</button>`}
       ${p.status === "geplant" && p.datum >= heute() && html`<button class="knopf klein" onClick=${() => setEdit({ start: String(p.start || "18:00").slice(0, 5), dauer: p.dauer_min || 60 })}>🕐 Zeit ändern</button>`}
       ${p.manuell && html`<button class="knopf klein gefahr" onClick=${entfernen}>🗑 Entfernen</button>`}
     </div>`}
+    ${ausfall && html`<${Modal} titel=${`${p.titel.split(" –")[0]} fällt aus`} zu=${() => setAusfall(null)}>
+      <p class="gedimmt klein" style="margin-top:0">${datumKurz(p.datum)} · Nur diese eine Einheit. Bei Verletzung oder Krankheit zählt sie nicht gegen dich.</p>
+      <label class="feld">Warum?</label>
+      <div class="raster2">${GRUENDE.map(([w, t]) => html`<button class=${"knopf klein" + (ausfall.grund === w ? " primaer" : "")} onClick=${() => setAusfall({ ...ausfall, grund: w })}>${t}</button>`)}</div>
+      <label class="feld">Details (optional)</label><input class="eingabe" placeholder="z. B. Finger" value=${ausfall.detail} onInput=${(e) => setAusfall({ ...ausfall, detail: e.target.value })} />
+      <button class="knopf primaer voll abstand" onClick=${ausfallSpeichern}>Ausfallen lassen</button>
+    </${Modal}>`}
     ${edit && html`<${Modal} titel=${`${p.titel.split(" –")[0]} · ${datumKurz(p.datum)}`} zu=${() => setEdit(null)}>
       <p class="gedimmt klein" style="margin-top:0">Gilt nur für diesen einen Termin. Dein normaler Wochenplan bleibt gleich.</p>
       <div class="raster2">
@@ -362,7 +385,7 @@ function Heute({ sportarten }) {
     </div></a>`}
 
     ${d.pausen.map((pz) => html`<a href="#/woche" style="text-decoration:none;color:inherit"><div class="karte" style="border-color:rgba(251,191,36,0.5)">
-      <div class="fett">🤕 Pause bis ${datumKurz(pz.bis)}${pz.grund ? ` – ${pz.grund}` : ""}</div>
+      <div class="fett">${pz.art === "krank" ? "🤒 Krank" : "🤕 Pause"} bis ${datumKurz(pz.bis)}${pz.grund ? ` – ${pz.grund}` : ""}</div>
       <div class="gedimmt klein">${{ gym: "Gym", training: "Gym, Athletik und Ausdauer", alles: "Alles Training" }[pz.umfang] || "Training"} fällt aus. Gute Besserung! Ändern oder beenden unter «Woche».</div>
     </div></a>`)}
 
@@ -389,7 +412,7 @@ function Heute({ sportarten }) {
     ${d.verpasst.length > 0 && html`<div class="karte" style="border-color:rgba(248,113,113,0.4)">
       <h2>Verpasst?</h2>
       <p class="klein gedimmt" style="margin-top:0">Nicht in Hevy aufgetaucht. Falls du trainiert und nur das Eintragen vergessen hast: «Doch trainiert».</p>
-      ${d.verpasst.map((p) => html`<${EinheitKarte} p=${p} sportFarbe=${farbe(p)} onStatus=${statusSetzen} offen=${false} />`)}
+      ${d.verpasst.map((p) => html`<${EinheitKarte} p=${p} sportFarbe=${farbe(p)} onStatus=${statusSetzen} onAendern=${neu} offen=${false} />`)}
     </div>`}
 
     <div class="karte">
@@ -439,8 +462,8 @@ function Woche({ sportarten }) {
     if (pause.bis < pause.von) return toast("«Bis» liegt vor «Von»");
     setSpeichert(true);
     try {
-      const r = await api("pause_speichern", pause);
-      toast(`⏸ Pause eingetragen${r.einheiten ? ` · ${r.einheiten} Einheit${r.einheiten > 1 ? "en" : ""} fallen aus` : ""}`);
+      const r = await api(pause.id ? "pause_aendern" : "pause_speichern", pause);
+      toast(`⏸ Pause ${pause.id ? "geändert" : "eingetragen"}${r.einheiten ? ` · ${r.einheiten} Einheit${r.einheiten > 1 ? "en" : ""} fallen aus` : ""}`);
       setPause(null); neuLaden();
     } catch (e) { toast("⚠️ " + e.message); }
     setSpeichert(false);
@@ -494,7 +517,7 @@ function Woche({ sportarten }) {
   const maxKcal = d ? Math.max(800, ...tage.map((t) => tagWerte(t).kcal)) : 800;
   return html`
     <${Kopf} titel="Woche" unter=${`${datumKurz(start)} – ${datumKurz(plusTage(start, 6))}`}>
-      <button class="knopf rund" onClick=${() => setPause({ grund: "", von: heute(), bis: plusTage(heute(), 6), umfang: "gym" })} title="Pause eintragen (Verletzung, krank)">🤕</button>
+      <button class="knopf rund" onClick=${() => setPause({ art: "verletzung", grund: "", von: heute(), bis: plusTage(heute(), 6), umfang: "gym" })} title="Pause eintragen (Verletzung, krank)">🤕</button>
       <button class="knopf rund" onClick=${() => setNeu({ titel: "", sportart: "Laufen", datum: plusTage(start, 6) >= heute() && start > heute() ? start : heute(), start: "10:00", dauer_min: 60, rpe: 6, wettkampf: false })} title="Einheit eintragen">＋</button>
       <button class="knopf rund" onClick=${() => setStart(plusTage(start, -7))}>‹</button>
       <button class="knopf rund" onClick=${() => setStart(plusTage(start, 7))}>›</button>
@@ -530,13 +553,14 @@ function Woche({ sportarten }) {
     `}
     ${d?.pausen?.length > 0 && html`<div class="karte">
       ${d.pausen.map((pz) => html`<div class="zeile zwischen" style="gap:10px;margin:4px 0">
-        <div><div class="fett">🤕 Pause${pz.grund ? ` – ${pz.grund}` : ""}</div><div class="gedimmt sehrklein">${datumKurz(pz.von)} – ${datumKurz(pz.bis)} · ${{ gym: "nur Gym", training: "Gym, Athletik, Ausdauer", alles: "alles" }[pz.umfang] || pz.umfang} fällt aus</div></div>
-        <button class="knopf klein" onClick=${() => pauseEntfernen(pz)}>Beenden</button>
+        <div><div class="fett">${pz.art === "krank" ? "🤒 Krank" : "🤕 Pause"}${pz.grund ? ` – ${pz.grund}` : ""}</div><div class="gedimmt sehrklein">${datumKurz(pz.von)} – ${datumKurz(pz.bis)} · ${{ gym: "nur Gym", training: "Gym, Athletik, Ausdauer", alles: "alles" }[pz.umfang] || pz.umfang} fällt aus</div></div>
+        <div class="zeile" style="gap:6px"><button class="knopf klein" onClick=${() => setPause({ id: pz.id, art: pz.art || "verletzung", grund: pz.grund || "", von: pz.von, bis: pz.bis, umfang: pz.umfang })}>Ändern</button><button class="knopf klein" onClick=${() => pauseEntfernen(pz)}>Beenden</button></div>
       </div>`)}
     </div>`}
-    ${pause && html`<${Modal} titel="Pause eintragen" zu=${() => setPause(null)}>
+    ${pause && html`<${Modal} titel=${pause.id ? "Pause ändern" : "Pause eintragen"} zu=${() => setPause(null)}>
       <p class="gedimmt klein" style="margin-top:0">Für Verletzungen oder Krankheit. Die Einheiten fallen aus, zählen aber nicht als verpasst, und der Wochenbericht kritisiert dich nicht dafür.</p>
-      <label class="feld">Grund (optional)</label><input class="eingabe" placeholder="z. B. Finger verletzt" value=${pause.grund} onInput=${(e) => setPause({ ...pause, grund: e.target.value })} />
+      <div class="segment" style="margin-bottom:6px">${[["verletzung", "🤕 Verletzt"], ["krank", "🤒 Krank"]].map(([w, t]) => html`<button class=${pause.art === w ? "aktiv" : ""} onClick=${() => setPause({ ...pause, art: w })}>${t}</button>`)}</div>
+      <label class="feld">Details (optional)</label><input class="eingabe" placeholder=${pause.art === "krank" ? "z. B. Grippe" : "z. B. Finger"} value=${pause.grund} onInput=${(e) => setPause({ ...pause, grund: e.target.value })} />
       <div class="raster2">
         <div><label class="feld">Von</label><input class="eingabe" type="date" value=${pause.von} onInput=${(e) => setPause({ ...pause, von: e.target.value })} /></div>
         <div><label class="feld">Bis</label><input class="eingabe" type="date" value=${pause.bis} onInput=${(e) => setPause({ ...pause, bis: e.target.value })} /></div>
@@ -544,7 +568,7 @@ function Woche({ sportarten }) {
       <label class="feld">Was fällt aus?</label>
       <div class="segment" style="margin-bottom:6px">${[["gym", "Nur Gym"], ["training", "Gym + Athletik"], ["alles", "Alles"]].map(([w, t]) => html`<button class=${pause.umfang === w ? "aktiv" : ""} onClick=${() => setPause({ ...pause, umfang: w })}>${t}</button>`)}</div>
       <p class="gedimmt sehrklein">Weisst du noch nicht, wie lange? Wähl einfach ein paar Tage und beende die Pause früher oder trag eine neue ein.</p>
-      <button class="knopf primaer voll abstand" onClick=${pauseSpeichern} disabled=${speichert}>${speichert ? html`<span class="laden"></span>` : "Pause eintragen"}</button>
+      <button class="knopf primaer voll abstand" onClick=${pauseSpeichern} disabled=${speichert}>${speichert ? html`<span class="laden"></span>` : pause.id ? "Änderung speichern" : "Pause eintragen"}</button>
     </${Modal}>`}
     ${neu && html`<${Modal} titel="Einheit eintragen" zu=${() => setNeu(null)}>
       <p class="gedimmt klein" style="margin-top:0">Für einmalige Sachen wie einen Lauf, ein Turnier oder eine Velotour. Der Plan passt sich rundherum an (z. B. keine Sprünge am Vortag).</p>
