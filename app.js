@@ -12,8 +12,8 @@ import DOMPurify from "https://esm.sh/dompurify@3.1.7";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
 // Bei jeder Änderung hochzählen – wird in den Einstellungen angezeigt
-const APP_VERSION = "1.13";
-const APP_STAND = "16.12.2026, 21:15";
+const APP_VERSION = "1.14";
+const APP_STAND = "16.12.2026, 21:20";
 
 const html = htm.bind(h);
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -440,7 +440,7 @@ function Heute({ sportarten }) {
 
     ${d.nachr.length > 0 && html`<div class="karte">
       <h2>Coach</h2>
-      ${d.nachr.map((n) => html`<div style="margin-bottom:10px"><div class="fett klein">${n.titel || ""}</div><div class="klein" style="white-space:pre-line">${n.text}</div>
+      ${d.nachr.map((n) => html`<div style="margin-bottom:10px"><div class="fett klein">${n.titel || ""}</div><div class="klein" style="white-space:pre-line">${String(n.text).replace(/\*\*/g, "")}</div>
         <div class="gedimmt sehrklein">${new Date(n.zeit).toLocaleString("de-CH", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</div></div>`)}
     </div>`}
 
@@ -847,7 +847,7 @@ function Meldungen() {
   if (!d.length) return html`<div class="karte gedimmt">Noch keine Meldungen.</div>`;
   return html`<div class="karte">${d.map((n) => html`<div style="padding:9px 0;border-top:1px solid rgba(255,255,255,0.06)">
     <div class="zeile zwischen"><span class="fett klein">${n.titel || n.typ}</span><span class="gedimmt sehrklein">${new Date(n.zeit).toLocaleString("de-CH", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span></div>
-    <div class="klein" style="white-space:pre-line">${n.text}</div></div>`)}</div>`;
+    <div class="klein" style="white-space:pre-line">${String(n.text).replace(/\*\*/g, "")}</div></div>`)}</div>`;
 }
 
 // ---------------------------------------------------------------------
