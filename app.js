@@ -47,6 +47,9 @@ const farbeScore = (s) => (s >= 75 ? "#4ade80" : s >= 55 ? "#8b7cff" : s >= 40 ?
 const labelScore = (s) => (s >= 75 ? "Top-Form" : s >= 55 ? "Normal" : s >= 40 ? "Gedämpft" : "Erholung");
 const STATUS = { geplant: ["○", "Geplant", ""], erledigt: ["✓", "Erledigt", "gut"], verpasst: ["✕", "Verpasst", "schlecht"], ausgefallen: ["⏸", "Ausgefallen", "warn"] };
 const md = (t) => DOMPurify.sanitize(marked.parse(t || ""));
+// Forschungs-/Quellenteil im Wochenbericht einklappen
+const mdBericht = (t) => md(String(t || "").replace(/^## *((?:Neues aus der )?Forschung[^\n]*|Recherche[^\n]*|Wissenschaft[^\n]*)\n([\s\S]*?)(?=^## |(?![\s\S]))/m,
+  (_, titel, inhalt) => `<details class="aufklapp"><summary>🔬 ${titel.trim()}</summary>\n\n${inhalt.trim()}\n\n</details>\n\n`));
 
 async function alle(baue, seite = 1000) {
   const out = [];
@@ -796,8 +799,8 @@ function Berichte() {
     ${b && b.bericht_md && html`<div class="karte">
       <div class="zeile zwischen nicht-drucken"><span class="chip akzent">Woche ab ${datumKurz(b.woche)}</span><button class="knopf klein" onClick=${() => print()}>Als PDF</button></div>
       <h2 class="nur-druck">Wochenbericht – Woche ab ${datumKurz(b.woche)}</h2>
-      <div class="bericht" dangerouslySetInnerHTML=${{ __html: md(b.bericht_md) }}></div>
-      ${(b.quellen || []).length > 0 && html`<div class="trenner"></div><div class="klein"><div class="fett">Quellen</div>${b.quellen.map((q) => html`<div><a href=${q.url} target="_blank" rel="noopener">${q.titel}</a></div>`)}</div>`}
+      <div class="bericht" dangerouslySetInnerHTML=${{ __html: mdBericht(b.bericht_md) }}></div>
+      ${(b.quellen || []).length > 0 && html`<details class="aufklapp klein"><summary>📚 Quellen (${b.quellen.length})</summary>${b.quellen.map((q) => html`<div><a href=${q.url} target="_blank" rel="noopener">${q.titel}</a></div>`)}</details>`}
       <div class="gedimmt sehrklein abstand">KI-Kosten dieses Berichts: ${Number(b.kosten_usd || 0).toFixed(3)} $</div>
     </div>`}
     ${!d.some((x) => x.bericht_md) && html`<div class="karte gedimmt">Noch kein Bericht. Der erste kommt am Sonntagabend – oder erstelle ihn oben.</div>`}
