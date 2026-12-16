@@ -199,3 +199,13 @@ label.feld { display: block; font-size: 13px; color: var(--muted); margin: 10px 
 .eingabe { min-width: 0; max-width: 100%; }
 input[type="time"].eingabe, input[type="date"].eingabe { -webkit-appearance: none; appearance: none; display: block; min-height: 46px; text-align: left; line-height: 1.2; }
 input[type="time"].eingabe::-webkit-date-and-time-value, input[type="date"].eingabe::-webkit-date-and-time-value { text-align: left; margin: 0; }
+
+/* Ausklappbare Teile (Forschung, Quellen) */
+details.aufklapp { margin: 14px 0 4px; border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; background: rgba(255,255,255,0.03); }
+details.aufklapp > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+details.aufklapp > summary::-webkit-details-marker { display: none; }
+details.aufklapp > summary::after { content: "▾"; opacity: 0.6; transition: transform .2s; }
+details.aufklapp[open] > summary::after { transform: rotate(180deg); }
+details.aufklapp[open] > summary { margin-bottom: 8px; }
+details.aufklapp a { word-break: break-word; }
+@media print { details.aufklapp > summary::after { display: none; } }
