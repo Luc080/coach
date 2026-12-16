@@ -11,6 +11,10 @@ import { marked } from "https://esm.sh/marked@14.1.2";
 import DOMPurify from "https://esm.sh/dompurify@3.1.7";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
+// Bei jeder Änderung hochzählen – wird in den Einstellungen angezeigt
+const APP_VERSION = "1.13";
+const APP_STAND = "16.12.2026, 21:15";
+
 const html = htm.bind(h);
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 const FUNKTION = `${SUPABASE_URL}/functions/v1/coach`;
@@ -1038,6 +1042,8 @@ function Einstellungen({ sportarten, sportartenNeu }) {
       ${d.prot.map((p) => html`<div class="sehrklein" style="padding:3px 0"><span class="gedimmt">${new Date(p.zeit).toLocaleString("de-CH", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span> ${p.ereignis} <span class="gedimmt">${JSON.stringify(p.details).slice(0, 120)}</span></div>`)}
     </div>
 
+    <${VersionKarte} />
+
     <button class="knopf gefahr voll" onClick=${() => sb.auth.signOut()}>Abmelden</button>
 
     ${slotEdit && html`<${Modal} titel=${slotEdit.id ? "Termin bearbeiten" : "Neuer Termin"} zu=${() => setSlotEdit(null)}>
@@ -1079,6 +1085,24 @@ function Einstellungen({ sportarten, sportartenNeu }) {
 // ---------------------------------------------------------------------
 // EINRICHTUNG (einmaliger Einrichtungs-Assistent)
 // ---------------------------------------------------------------------
+// Zeigt die installierte Version und prüft, ob auf GitHub schon eine neuere liegt
+function VersionKarte() {
+  const [neueste, setNeueste] = useState(null);
+  useEffect(() => {
+    fetch(`./app.js?v=${Date.now()}`, { cache: "no-store" }).then((r) => r.text())
+      .then((t) => setNeueste((t.match(/APP_VERSION = "([^"]+)"/) || [])[1] || "?")).catch(() => setNeueste("?"));
+  }, []);
+  const aktuell = neueste === APP_VERSION;
+  return html`<div class="karte">
+    <h2>Version</h2>
+    <div class="zeile zwischen klein" style="padding:5px 0"><span>Installiert</span><span class="fett">${APP_VERSION} · ${APP_STAND}</span></div>
+    <div class="zeile zwischen klein" style="padding:5px 0"><span>Neueste</span>
+      <span class=${neueste === null ? "chip" : aktuell ? "chip gut" : neueste === "?" ? "chip warn" : "chip schlecht"}>${neueste === null ? "prüfe…" : aktuell ? "✓ aktuell" : neueste === "?" ? "nicht prüfbar" : `${neueste} verfügbar`}</span></div>
+    ${neueste && neueste !== "?" && !aktuell && html`<button class="knopf primaer voll abstand" onClick=${() => location.reload()}>Neu laden</button>
+      <p class="gedimmt sehrklein">Hilft «Neu laden» nicht: App ganz schliessen (hochwischen) und neu öffnen.</p>`}
+  </div>`;
+}
+
 function Einrichtung({ query }) {
   const [laeuft, setLaeuft] = useState("");
   const [d, neu] = useLaden(async () => {
