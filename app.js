@@ -948,6 +948,25 @@ function Einstellungen({ sportarten, sportartenNeu }) {
     neu();
   };
   const aktion = async (name, fn) => { setLaeuft(name); try { await fn(); } catch (e) { toast("⚠️ " + e.message); } setLaeuft(""); };
+  const [pushStatus, setPushStatus] = useState(typeof Notification !== "undefined" ? Notification.permission : "nicht");
+  const pushAn = () => aktion("push", async () => {
+    if (!("Notification" in window) || !("PushManager" in window) || !("serviceWorker" in navigator)) {
+      throw new Error("Geht nur in der App vom Homescreen (iOS 16.4 oder neuer).");
+    }
+    const erlaubt = await Notification.requestPermission();
+    setPushStatus(erlaubt);
+    if (erlaubt !== "granted") throw new Error("Nicht erlaubt. iPhone-Einstellungen → Mitteilungen → Coach → erlauben.");
+    const reg = await navigator.serviceWorker.ready;
+    const { key } = await api("push_key");
+    if (!key) throw new Error("Server hat noch keinen Push-Schlüssel");
+    const roh = atob(key.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (key.length % 4)) % 4));
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(roh, (c) => c.charCodeAt(0)) }));
+    const j = sub.toJSON();
+    const { error } = await sb.from("push_abos").upsert({ endpoint: j.endpoint, keys: j.keys, geraet: navigator.userAgent.slice(0, 120) }, { onConflict: "endpoint" });
+    if (error) throw error;
+    const r = await api("push_test");
+    toast(r.gesendet ? "🔔 Eingeschaltet – Test-Mitteilung ist unterwegs" : "⚠️ Gespeichert, aber Test kam nicht an");
+  });
   const slotSpeichern = async () => {
     const s = { ...slotEdit, wochentag: +slotEdit.wochentag, dauer_min: +slotEdit.dauer_min, sportart_id: +slotEdit.sportart_id, rpe: slotEdit.rpe === "" ? null : +slotEdit.rpe, vorlage_key: slotEdit.vorlage_key || null, verschiebbar_min: +slotEdit.verschiebbar_min || 0, fenster_von: slotEdit.flexibel ? slotEdit.fenster_von : null, fenster_bis: slotEdit.flexibel ? slotEdit.fenster_bis : null };
     const { error } = s.id ? await sb.from("wochenslots").update(s).eq("id", s.id) : await sb.from("wochenslots").insert(s);
@@ -980,7 +999,7 @@ function Einstellungen({ sportarten, sportartenNeu }) {
       <div class="zeile abstand" style="flex-wrap:wrap">
         <a class="knopf klein" href="shortcuts://run-shortcut?name=Coach%20Termine" style="text-decoration:none">⌚︎ Health & Termine senden</a>
         <a class="knopf klein" href="calshow://" style="text-decoration:none">📅 Kalender öffnen</a>
-        <button class="knopf klein" onClick=${() => aktion("ntfy", async () => { await api("ntfy_test"); toast("📲 Test-Push gesendet"); })}>${laeuft === "ntfy" ? html`<span class="laden"></span>` : "Push testen"}</button>
+        <button class="knopf klein" onClick=${pushAn}>${laeuft === "push" ? html`<span class="laden"></span>` : pushStatus === "granted" ? "🔔 Mitteilungen testen" : "🔔 Mitteilungen einschalten"}</button>
         <button class="knopf klein" onClick=${() => aktion("sync", async () => { const r = await api("sync"); toast(`🔄 ${r.neu || 0} neu, ${r.saetze || 0} Sätze`); neu(); })}>${laeuft === "sync" ? html`<span class="laden"></span>` : "Jetzt synchronisieren"}</button>
         <button class="knopf klein" onClick=${() => aktion("hevy", async () => { const r = await api("hevy_sync"); toast(r.aktiv ? `🏋️ Hevy: ${(r.ergebnis || []).filter((x) => x.ok).length} Routinen aktualisiert` : "⚠️ " + r.hinweis); neu(); })}>${laeuft === "hevy" ? html`<span class="laden"></span>` : "Hevy aktualisieren"}</button>
         <button class="knopf klein" onClick=${() => aktion("plan", async () => { await api("plan"); toast("📅 Plan dieser Woche neu erstellt"); })}>${laeuft === "plan" ? html`<span class="laden"></span>` : "Plan neu erstellen"}</button>
