@@ -12,8 +12,8 @@ import DOMPurify from "https://esm.sh/dompurify@3.1.7";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
 // Bei jeder Änderung hochzählen – wird in den Einstellungen angezeigt
-const APP_VERSION = "1.16";
-const APP_STAND = "20.12.2026, 21:30";
+const APP_VERSION = "1.17";
+const APP_STAND = "20.12.2026, 22:00";
 
 const html = htm.bind(h);
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -237,6 +237,18 @@ function EinheitKarte({ p, sportFarbe, onStatus, onAendern, offen = true }) {
     setEdit({ ...edit, gespeichert: true });
     onAendern && onAendern();
   };
+  const [gymLaeuft, setGymLaeuft] = useState(false);
+  const gymWahl = p.gym || ([0, 6].includes(new Date(p.datum + "T12:00:00").getDay()) ? "espenmoos" : "stadtpark");
+  const gymAendern = async (g) => {
+    if (g === gymWahl && p.gym) return;
+    setGymLaeuft(true);
+    try {
+      const r = await api("plan_gym", { id: p.id, gym: g });
+      toast(`📍 ${g === "espenmoos" ? "Espenmoos" : "Stadtpark"}${r.geaendert ? " – Kabelzug-Gewichte und Hevy angepasst" : ""}`);
+      onAendern ? onAendern() : onStatus && onStatus(p, p.status);
+    } catch (e) { toast("⚠️ " + e.message); }
+    setGymLaeuft(false);
+  };
   const [sym, txt, kl] = STATUS[p.status] || STATUS.geplant;
   return html`<div class="einheit">
     <div class="zeile zwischen" onClick=${() => setAuf(!auf)} style="cursor:pointer">
@@ -246,7 +258,12 @@ function EinheitKarte({ p, sportFarbe, onStatus, onAendern, offen = true }) {
       <span class="chip ${kl}">${sym} ${txt}</span>
     </div>
     ${p.notiz && html`<div class="sehrklein abstand" style="color:#93c5fd">ℹ️ ${p.notiz}</div>`}
-    ${p.gym === "espenmoos" && ["kraft", "athletik"].includes(p.typ) && html`<div class="sehrklein abstand gedimmt">📍 Espenmoos – Kabelzug-Gewichte sind schon umgerechnet</div>`}
+    ${["kraft", "athletik"].includes(p.typ) && p.status === "geplant" && p.datum >= heute() && html`<div class="zeile abstand" style="gap:6px;align-items:center">
+      <span class="sehrklein gedimmt">📍 Gym:</span>
+      ${[["stadtpark", "Stadtpark"], ["espenmoos", "Espenmoos"]].map(([g, t]) => html`<button class=${"knopf klein" + (gymWahl === g ? " primaer" : "")} disabled=${gymLaeuft} onClick=${() => gymAendern(g)}>${t}</button>`)}
+      ${gymLaeuft && html`<span class="laden"></span>`}
+    </div>`}
+    ${p.gym === "espenmoos" && ["kraft", "athletik"].includes(p.typ) && html`<div class="sehrklein gedimmt">Kabelzug-Gewichte sind für das Espenmoos umgerechnet.</div>`}
     ${p.form_anpassung && html`<div class="sehrklein abstand" style="color:#fbbf24">🔋 ${p.form_anpassung} Hevy ist angepasst.</div>`}
     ${p.verschoben_grund && html`<div class="sehrklein abstand" style="color:${p.verschoben_grund.startsWith("Konflikt") ? "#f87171" : "#fbbf24"}">${p.verschoben_grund.startsWith("⏸") ? "" : "🗓️ "}${p.verschoben_grund}</div>`}
     ${auf && (p.uebungen || []).length > 0 && html`<div class="abstand">${p.uebungen.map((u) => html`<${UebungZeile} u=${u} />`)}</div>`}
@@ -347,10 +364,11 @@ function Heute({ sportarten }) {
       sb.from("geplante_einheiten").select("datum, status").in("typ", ["kraft", "athletik", "ausdauer"]).lt("datum", h).order("datum", { ascending: false }).limit(60),
     ]);
     const { data: pausen } = await sb.from("pausen").select("*").lte("von", h).gte("bis", h);
+    const { data: gymOffen } = await sb.from("einheiten").select("id, datum, titel, gym").eq("gym_offen", true).gte("datum", plusTage(h, -4)).order("datum", { ascending: false });
     const { data: naechste } = await sb.from("geplante_einheiten").select("*").gt("datum", h).in("typ", ["kraft", "athletik", "ausdauer"]).eq("status", "geplant").order("datum").order("start").limit(1);
     let tf = form.data;
     if (!tf) { try { tf = await api("tagesform"); } catch (_) { tf = null; } }
-    return { plan: plan.data || [], woche: woche.data || [], verpasst: verpasst.data || [], form: tf, ges: ges.data, ein: ein.data, nachr: nachr.data || [], serie: serie(vergangen.data || []), naechste: (naechste || [])[0] || null, pausen: pausen || [] };
+    return { plan: plan.data || [], woche: woche.data || [], verpasst: verpasst.data || [], form: tf, ges: ges.data, ein: ein.data, nachr: nachr.data || [], serie: serie(vergangen.data || []), naechste: (naechste || [])[0] || null, pausen: pausen || [], gymOffen: gymOffen || [] };
   }, []);
 
   const statusSetzen = async (p, status) => {
@@ -416,6 +434,14 @@ function Heute({ sportarten }) {
       <div class="zeile zwischen abstand"><span class="fett" style="font-size:22px">${erledigt} / ${wochenTraining.length}</span><span class="gedimmt klein">Einheiten erledigt</span></div>
       <div class="abstand"><${Balken} wert=${erledigt} max=${wochenTraining.length} /></div>
     </div>
+
+    ${d.gymOffen.map((e) => html`<div class="karte" style="border-color:rgba(139,124,255,0.5)">
+      <div class="fett">📍 Wo hast du trainiert?</div>
+      <div class="gedimmt klein" style="margin:2px 0 10px">${e.titel} · ${datumKurz(e.datum)} – wichtig für die Kabelzug-Gewichte. Vermutet: ${e.gym === "espenmoos" ? "Espenmoos" : "Stadtpark"}.</div>
+      <div class="raster2">${[["stadtpark", "Stadtpark"], ["espenmoos", "Espenmoos"]].map(([g, t]) => html`<button class=${"knopf" + (e.gym === g ? " primaer" : "")} onClick=${async () => {
+        try { const r = await api("gym_setzen", { id: e.id, gym: g }); toast(`✓ ${t}${r.geaendert ? " – Werte umgerechnet" : ""}`); neu(); } catch (err) { toast("⚠️ " + err.message); }
+      }}>${t}</button>`)}</div>
+    </div>`)}
 
     ${d.verpasst.length > 0 && html`<div class="karte" style="border-color:rgba(248,113,113,0.4)">
       <h2>Verpasst?</h2>
@@ -1015,7 +1041,7 @@ function Einstellungen({ sportarten, sportartenNeu }) {
       <h2>Training steuern</h2>
       <div class="zeile zwischen" style="padding:6px 0"><div><div class="fett klein">Deload nächste Woche</div><div class="gedimmt sehrklein">z. B. für IPA-Wochen, Ferien oder wenn du platt bist</div></div>
         <button class="knopf klein" onClick=${() => einAendern({ deload_woche: d.ein.deload_woche === naechsterMo ? null : naechsterMo }, d.ein.deload_woche === naechsterMo ? "Deload entfernt" : "✓ Nächste Woche wird Deload")}>${d.ein.deload_woche === naechsterMo ? "✓ Aktiv" : "Aktivieren"}</button></div>
-      <div class="zeile zwischen" style="padding:6px 0"><div><div class="fett klein">Kabelzug Espenmoos</div><div class="gedimmt sehrklein">Wochenende = Espenmoos, sonst Stadtpark. Espenmoos ist so viel strenger (Faktor). Daten werden auf Stadtpark umgerechnet.</div></div>
+      <div class="zeile zwischen" style="padding:6px 0"><div><div class="fett klein">Kabelzug Espenmoos</div><div class="gedimmt sehrklein">Vorschlag: Wochenende Espenmoos, sonst Stadtpark – pro Training änderbar, nach dem Training wirst du gefragt. Espenmoos ist so viel strenger (Faktor).</div></div>
         <select class="eingabe" style="width:auto;min-width:84px" value=${String(d.ein.kabel_faktor ?? 2)} onChange=${(e) => einAendern({ kabel_faktor: Number(e.target.value) }, "✓ Faktor gespeichert")}>
           ${["1", "1.25", "1.5", "1.75", "2", "2.25", "2.5"].map((f) => html`<option value=${f}>× ${f}</option>`)}
         </select></div>
