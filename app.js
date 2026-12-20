@@ -12,8 +12,8 @@ import DOMPurify from "https://esm.sh/dompurify@3.1.7";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
 // Bei jeder Änderung hochzählen – wird in den Einstellungen angezeigt
-const APP_VERSION = "1.14";
-const APP_STAND = "16.12.2026, 21:20";
+const APP_VERSION = "1.15";
+const APP_STAND = "20.12.2026, 16:30";
 
 const html = htm.bind(h);
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -392,8 +392,8 @@ function Heute({ sportarten }) {
     </div></a>`}
 
     ${d.pausen.map((pz) => html`<a href="#/woche" style="text-decoration:none;color:inherit"><div class="karte" style="border-color:rgba(251,191,36,0.5)">
-      <div class="fett">${pz.art === "krank" ? "🤒 Krank" : "🤕 Pause"} bis ${datumKurz(pz.bis)}${pz.grund ? ` – ${pz.grund}` : ""}</div>
-      <div class="gedimmt klein">${{ gym: "Gym", training: "Gym, Athletik und Ausdauer", alles: "Alles Training" }[pz.umfang] || "Training"} fällt aus. Gute Besserung! Ändern oder beenden unter «Woche».</div>
+      <div class="fett">${pz.art === "krank" ? "🤒 Krank" : pz.art === "ferien" ? "🏖️ Ferien" : "🤕 Pause"} bis ${datumKurz(pz.bis)}${pz.grund ? ` – ${pz.grund}` : ""}</div>
+      <div class="gedimmt klein">${{ gym: "Gym", training: "Gym, Athletik und Ausdauer", sport: "Badminton & Junioren", alles: "Alles Training" }[pz.umfang] || "Training"} fällt aus.${pz.art === "ferien" ? "" : " Gute Besserung!"} Ändern oder beenden unter «Woche».</div>
     </div></a>`)}
 
     <div class="karte">
@@ -560,20 +560,20 @@ function Woche({ sportarten }) {
     `}
     ${d?.pausen?.length > 0 && html`<div class="karte">
       ${d.pausen.map((pz) => html`<div class="zeile zwischen" style="gap:10px;margin:4px 0">
-        <div><div class="fett">${pz.art === "krank" ? "🤒 Krank" : "🤕 Pause"}${pz.grund ? ` – ${pz.grund}` : ""}</div><div class="gedimmt sehrklein">${datumKurz(pz.von)} – ${datumKurz(pz.bis)} · ${{ gym: "nur Gym", training: "Gym, Athletik, Ausdauer", alles: "alles" }[pz.umfang] || pz.umfang} fällt aus</div></div>
+        <div><div class="fett">${pz.art === "krank" ? "🤒 Krank" : pz.art === "ferien" ? "🏖️ Ferien" : "🤕 Pause"}${pz.grund ? ` – ${pz.grund}` : ""}</div><div class="gedimmt sehrklein">${datumKurz(pz.von)} – ${datumKurz(pz.bis)} · ${{ gym: "nur Gym", training: "Gym, Athletik, Ausdauer", sport: "Badminton & Junioren", alles: "alles" }[pz.umfang] || pz.umfang} fällt aus</div></div>
         <div class="zeile" style="gap:6px"><button class="knopf klein" onClick=${() => setPause({ id: pz.id, art: pz.art || "verletzung", grund: pz.grund || "", von: pz.von, bis: pz.bis, umfang: pz.umfang })}>Ändern</button><button class="knopf klein" onClick=${() => pauseEntfernen(pz)}>Beenden</button></div>
       </div>`)}
     </div>`}
     ${pause && html`<${Modal} titel=${pause.id ? "Pause ändern" : "Pause eintragen"} zu=${() => setPause(null)}>
-      <p class="gedimmt klein" style="margin-top:0">Für Verletzungen oder Krankheit. Die Einheiten fallen aus, zählen aber nicht als verpasst, und der Wochenbericht kritisiert dich nicht dafür.</p>
-      <div class="segment" style="margin-bottom:6px">${[["verletzung", "🤕 Verletzt"], ["krank", "🤒 Krank"]].map(([w, t]) => html`<button class=${pause.art === w ? "aktiv" : ""} onClick=${() => setPause({ ...pause, art: w })}>${t}</button>`)}</div>
+      <p class="gedimmt klein" style="margin-top:0">Für Verletzung, Krankheit oder Ferien. Die Einheiten fallen aus, zählen aber nicht als verpasst, und der Wochenbericht kritisiert dich nicht dafür. «Training» = Gym, Athletik und Ausdauer.</p>
+      <div class="segment" style="margin-bottom:6px">${[["verletzung", "🤕 Verletzt"], ["krank", "🤒 Krank"], ["ferien", "🏖️ Ferien"]].map(([w, t]) => html`<button class=${pause.art === w ? "aktiv" : ""} onClick=${() => setPause({ ...pause, art: w })}>${t}</button>`)}</div>
       <label class="feld">Details (optional)</label><input class="eingabe" placeholder=${pause.art === "krank" ? "z. B. Grippe" : "z. B. Finger"} value=${pause.grund} onInput=${(e) => setPause({ ...pause, grund: e.target.value })} />
       <div class="raster2">
         <div><label class="feld">Von</label><input class="eingabe" type="date" value=${pause.von} onInput=${(e) => setPause({ ...pause, von: e.target.value })} /></div>
         <div><label class="feld">Bis</label><input class="eingabe" type="date" value=${pause.bis} onInput=${(e) => setPause({ ...pause, bis: e.target.value })} /></div>
       </div>
       <label class="feld">Was fällt aus?</label>
-      <div class="segment" style="margin-bottom:6px">${[["gym", "Nur Gym"], ["training", "Gym + Athletik"], ["alles", "Alles"]].map(([w, t]) => html`<button class=${pause.umfang === w ? "aktiv" : ""} onClick=${() => setPause({ ...pause, umfang: w })}>${t}</button>`)}</div>
+      <div class="segment" style="margin-bottom:6px">${[["gym", "Gym"], ["training", "Training"], ["sport", "Badminton"], ["alles", "Alles"]].map(([w, t]) => html`<button class=${pause.umfang === w ? "aktiv" : ""} onClick=${() => setPause({ ...pause, umfang: w })}>${t}</button>`)}</div>
       <p class="gedimmt sehrklein">Weisst du noch nicht, wie lange? Wähl einfach ein paar Tage und beende die Pause früher oder trag eine neue ein.</p>
       <button class="knopf primaer voll abstand" onClick=${pauseSpeichern} disabled=${speichert}>${speichert ? html`<span class="laden"></span>` : pause.id ? "Änderung speichern" : "Pause eintragen"}</button>
     </${Modal}>`}
