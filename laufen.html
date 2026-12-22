@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07080f">
-<title>Laufen</title>
+<title>Cardio</title>
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
@@ -36,6 +36,9 @@ option{color:#111}
 .fehler{color:var(--bad);font-size:14px;margin:10px 0 0}
 ol{padding-left:20px;margin:0}li{margin-bottom:8px}
 summary{cursor:pointer;font-weight:600}details[open] summary{margin-bottom:12px}
+.sp{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sp button{border:1px solid var(--border);background:rgba(0,0,0,.25);border-radius:13px;padding:8px 2px;font-size:12px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;min-height:58px;cursor:pointer;line-height:1.15}
+.sp button span{font-size:20px}.sp button.an{background:var(--stark);color:var(--text);border-color:var(--accent)}
 .live{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;justify-content:space-between;text-align:center;padding:calc(env(safe-area-inset-top,0px) + 24px) 20px calc(env(safe-area-inset-bottom,0px) + 28px);z-index:9;user-select:none;-webkit-user-select:none;touch-action:none}
 .live .pace{font-size:88px;font-weight:760;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
 .live .gut{color:var(--gut)}.live .warn{color:var(--warn)}
@@ -74,7 +77,7 @@ const W = (() => {
   };
   const schritt = s => [...fb(1,ziel(s.ziel)),...(s.alarm?fb(2,alarm(s.alarm)):[])];
   return (plan,uuid) => {
-    const w=[...fv(1,37),...fv(2,3),...fb(3,plan.name)];
+    const w=[...fv(1,plan.typ||37),...fv(2,plan.ort||3),...fb(3,plan.name)];
     if(plan.ein) w.push(...fb(4,schritt(plan.ein)));
     for(const b of plan.bloecke){ const x=[]; for(const s of b.schritte) x.push(...fb(1,[...fv(1,s.pause?2:1),...fb(2,schritt(s))])); x.push(...fv(2,b.mal)); w.push(...fb(5,x)); }
     if(plan.aus) w.push(...fb(6,schritt(plan.aus)));
@@ -95,14 +98,26 @@ function tempi(p){
 }
 const zonen = p => [[50,60],[60,70],[70,80],[80,90],[90,100]].map(([a,b],i)=>[Math.round(p.ruhe+(p.max-p.ruhe)*a/100)+(i?1:0),Math.round(p.ruhe+(p.max-p.ruhe)*b/100)]);
 const ZN=["Sehr locker","Locker (Zone 2)","Mittel","Hart","Maximal"];
+/* Sportarten: typ = HKWorkoutActivityType, ort 3 = draussen, 2 = drinnen. getestet = Import auf dem iPhone geprüft */
+const SP={
+  laufen:{n:"Laufen",i:"🏃",typ:37,ort:3,gps:true,pace:true,km:1000,vmax:9,watch:"Laufen im Freien",getestet:true},
+  laufen_drinnen:{n:"Laufband",i:"🏃",typ:37,ort:2,gps:false,watch:"Laufen drinnen"},
+  velo:{n:"Velo",i:"🚴",typ:13,ort:3,gps:true,kmh:true,km:5000,vmax:25,watch:"Radfahren im Freien",tiefer:true},
+  velo_drinnen:{n:"Velo drinnen",i:"🚴",typ:13,ort:2,gps:false,watch:"Radfahren drinnen",tiefer:true},
+  gehen:{n:"Gehen",i:"🚶",typ:52,ort:3,gps:true,km:1000,vmax:4,watch:"Gehen im Freien"},
+  wandern:{n:"Wandern",i:"🥾",typ:24,ort:3,gps:true,km:1000,vmax:4,watch:"Wandern"},
+  crosstrainer:{n:"Crosstrainer",i:"⚙️",typ:16,ort:2,gps:false,watch:"Crosstrainer"},
+  rudern:{n:"Rudergerät",i:"🚣",typ:35,ort:2,gps:false,watch:"Rudern drinnen",tiefer:true}
+};
+const sp=()=>SP[S.sport]||SP.laufen;
 
 /* ---------- Ansagen: folgt demselben Plan, misst Tempo per GPS ---------- */
 class Ansager {
-  constructor(plan,sag){
-    this.sag=sag; this.schritte=[]; this.i=0; this.dist=0; this.letzt=null; this.puffer=[]; this.fertig=false; this.warnZeit=0; this.km=1; this.kmZeit=null;
-    if(plan.ein) this.schritte.push({...plan.ein,titel:"Einlaufen"});
+  constructor(plan,sag,sport=SP.laufen){
+    this.sp=sport; this.schrittM=sport.km||1000; this.sag=sag; this.schritte=[]; this.i=0; this.dist=0; this.letzt=null; this.puffer=[]; this.fertig=false; this.warnZeit=0; this.km=1; this.kmZeit=null;
+    if(plan.ein) this.schritte.push({...plan.ein,titel:"Einwärmen"});
     for(const b of plan.bloecke) for(let n=1;n<=b.mal;n++) for(const s of b.schritte) this.schritte.push({...s,titel:s.pause?"Pause":b.mal>1?`Intervall ${n} von ${b.mal}`:"Hauptteil"});
-    if(plan.aus) this.schritte.push({...plan.aus,titel:"Auslaufen"});
+    if(plan.aus) this.schritte.push({...plan.aus,titel:"Auswärmen"});
   }
   get s(){ return this.schritte[this.i]; }
   spr(p){ p=Math.round(p); const m=Math.floor(p/60),s=p%60; return s?`${m} Minuten ${s}`:`${m} Minuten`; }
@@ -116,7 +131,7 @@ class Ansager {
     if(!this.letzt){ this.letzt={lat,lon,t}; this.puffer=[{t,d:this.dist}]; return; }
     const r=Math.PI/180,x=(lon-this.letzt.lon)*r*Math.cos((lat+this.letzt.lat)/2*r),y=(lat-this.letzt.lat)*r,d=Math.hypot(x,y)*6371000,dt=(t-this.letzt.t)/1000;
     if(dt<=0) return;
-    if(d/dt>9){ this.letzt={lat,lon,t}; this.puffer=[{t,d:this.dist}]; return; }   // GPS-Sprung
+    if(d/dt>(this.sp.vmax||9)){ this.letzt={lat,lon,t}; this.puffer=[{t,d:this.dist}]; return; }   // GPS-Sprung
     if(d<3&&dt<10) return;
     if(d>=3) this.dist+=d;
     this.letzt={lat,lon,t}; this.puffer.push({t,d:this.dist});
@@ -127,13 +142,15 @@ class Ansager {
   rest(t){ const g=this.s.ziel; return g.art==="zeit"?g.wert-(t-this.sT)/1000:g.art==="strecke"?g.wert-(this.dist-this.sD):null; }
   weiter(t){ if(this.i===this.schritte.length-1){ this.ende(t); return; }
     this.i++; this.sT=t; this.sD=this.dist; this.warnZeit=t; this.nenne(); }
-  ende(t){ if(this.fertig) return; this.fertig=true; this.sag(`Fertig. ${(this.dist/1000).toFixed(1).replace(".",",")} Kilometer.`); }
+  ende(t){ if(this.fertig) return; this.fertig=true; this.sag(this.sp.gps?`Fertig. ${(this.dist/1000).toFixed(1).replace(".",",")} Kilometer.`:`Fertig. ${this.spr((t-this.t0)/1000)}.`); }
   lage(t){ const a=this.s.alarm; if(!a||a.art==="puls") return null; const p=a.art==="schnitt"?this.schnitt(t):this.pace(t); if(!p) return null;
     return {p,ok:p<=1000/a.von&&p>=1000/a.bis,schnell:p<1000/a.bis}; }
   takt(t){
     if(this.fertig) return;
     const r=this.rest(t); if(r!==null&&r<=0){ this.weiter(t); return; }
-    if(this.dist>=this.km*1000){ this.sag(`Kilometer ${this.km}. ${this.spr((t-this.kmZeit)/1000)}.`); this.km=Math.floor(this.dist/1000)+1; this.kmZeit=t; this.warnZeit=t; return; }
+    if(this.sp.gps&&this.dist>=this.km*this.schrittM){ const dt=(t-this.kmZeit)/1000,k=this.km*this.schrittM/1000;
+      this.sag(this.sp.kmh?`${k} Kilometer. Schnitt ${Math.round(this.schrittM/dt*3.6)} Kilometer pro Stunde.`:`Kilometer ${k}. ${this.spr(dt)}.`);
+      this.km=Math.floor(this.dist/this.schrittM)+1; this.kmZeit=t; this.warnZeit=t; return; }
     const l=this.lage(t);
     if(l&&!l.ok&&t-this.warnZeit>=25000){ this.warnZeit=t; this.sag(`${l.schnell?"Zu schnell":"Zu langsam"}. ${this.s.alarm.art==="schnitt"?"Schnitt ":""}${this.spr(l.p)}.`); }
   }
@@ -141,7 +158,7 @@ class Ansager {
 function sprich(text){ if(!("speechSynthesis" in window)) return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang="de-DE"; const v=speechSynthesis.getVoices().find(x=>x.lang.startsWith("de")); if(v) u.voice=v; speechSynthesis.speak(u); }
 
 function live(plan){
-  const a=new Ansager(plan,sprich), el=document.createElement("div"); el.className="live"; let wach=null,uhr,gps,fehler="";
+  const sport=sp(), a=new Ansager(plan,sprich,sport), el=document.createElement("div"); el.className="live"; let wach=null,uhr,gps,fehler="";
   el.innerHTML=`<div><h2 id="lt"></h2><p class="g" id="lr"></p></div><div><div class="pace" id="lp">–:––</div><p class="g" id="ll">Pace pro km</p><p style="font-size:24px;font-weight:650" id="ld"></p><p class="fehler" id="lf" role="alert"></p></div>
   <div><button class="knopf voll" id="lw">Nächster Abschnitt</button><button class="knopf voll stopp" id="ls"><i></i><span>Zum Beenden gedrückt halten</span></button></div>`;
   document.body.append(el);
@@ -149,13 +166,17 @@ function live(plan){
   const mal=()=>{ const t=Date.now(); a.takt(t); const s=a.s,r=a.rest(t),p=a.s.alarm&&a.s.alarm.art==="schnitt"?a.schnitt(t):a.pace(t),l=a.lage(t);
     el.querySelector("#lt").textContent=a.fertig?"Fertig":s.titel;
     el.querySelector("#lr").textContent=a.fertig||r===null?"":s.ziel.art==="zeit"?`Noch ${zeit(Math.max(0,r))}`:`Noch ${(Math.max(0,r)/1000).toFixed(2)} km`;
-    el.querySelector("#lp").textContent=p?zeit(p):"–:––"; el.querySelector("#lp").className="pace "+(l?(l.ok?"gut":"warn"):"");
+    if(!sport.gps){ el.querySelector("#lp").textContent=zeit((t-a.t0)/1000); el.querySelector("#ll").textContent="Zeit – den Puls zeigt die Watch"; el.querySelector("#ld").textContent=""; }
+    else if(sport.kmh){ el.querySelector("#lp").textContent=p?(3600/p).toFixed(1):"–"; el.querySelector("#lp").className="pace"; el.querySelector("#ll").textContent=p?"km/h":"Warte auf GPS und Bewegung"; el.querySelector("#ld").textContent=`${(a.dist/1000).toFixed(2)} km, ${zeit((t-a.t0)/1000)}`; }
+    else { el.querySelector("#lp").textContent=p?zeit(p):"–:––"; el.querySelector("#lp").className="pace "+(l?(l.ok?"gut":"warn"):"");
     el.querySelector("#ll").textContent=p?(a.s.alarm&&a.s.alarm.art==="schnitt"?"Schnitt pro km":"Pace pro km"):"Warte auf GPS und Bewegung";
-    el.querySelector("#ld").textContent=`${(a.dist/1000).toFixed(2)} km, ${zeit((t-a.t0)/1000)}`; el.querySelector("#lf").textContent=fehler;
+    el.querySelector("#ld").textContent=`${(a.dist/1000).toFixed(2)} km, ${zeit((t-a.t0)/1000)}`; }
+    el.querySelector("#lf").textContent=fehler;
     if(a.fertig) clearInterval(uhr); };
   const sicht=()=>halten(), zu=()=>{ clearInterval(uhr); if(gps!==undefined) navigator.geolocation.clearWatch(gps); document.removeEventListener("visibilitychange",sicht); if(wach) wach.release().catch(()=>{}); speechSynthesis.cancel(); el.remove(); };
   a.beginn(Date.now()); halten(); document.addEventListener("visibilitychange",sicht); uhr=setInterval(mal,1000);
-  if(navigator.geolocation) gps=navigator.geolocation.watchPosition(p=>{ if(fehler.startsWith("GPS")) fehler=""; a.gps(p.coords.latitude,p.coords.longitude,p.coords.accuracy,p.timestamp); },e=>{ fehler=e.code===1?"GPS ist nicht erlaubt. Erlaube Safari den Standort in den iPhone-Einstellungen.":"GPS-Signal fehlt."; },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  if(!sport.gps) {}
+  else if(navigator.geolocation) gps=navigator.geolocation.watchPosition(p=>{ if(fehler.startsWith("GPS")) fehler=""; a.gps(p.coords.latitude,p.coords.longitude,p.coords.accuracy,p.timestamp); },e=>{ fehler=e.code===1?"GPS ist nicht erlaubt. Erlaube Safari den Standort in den iPhone-Einstellungen.":"GPS-Signal fehlt."; },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
   else fehler="GPS ist hier nicht verfügbar.";
   el.querySelector("#lw").onclick=()=>{ if(!a.fertig){ a.weiter(Date.now()); mal(); } };
   const st=el.querySelector("#ls"); let h; st.onpointerdown=()=>{ st.classList.add("halt"); h=setTimeout(zu,1500); }; st.onpointerup=st.onpointerleave=st.onpointercancel=()=>{ st.classList.remove("halt"); clearTimeout(h); };
@@ -197,7 +218,7 @@ const standard=()=>{ const p=S.profil,t=tempi(p),z=zonen(p); return {modus:"pace
 function plan(w){
   const t=(x,n)=>{ if(!(x>0)) throw n; return x; };
   const paceA=(art,s,tol)=>{ t(s,"Pace als 6:30 eingeben."); if(s<150||s>900) throw "Pace muss zwischen 2:30 und 15:00 liegen."; return {art,von:1000/(s+tol),bis:1000/(s-tol)}; };
-  const dauer=(a,v)=>{ if(a==="offen") return {art:"offen"}; const n=t(zahl(v),"Dauer oder Strecke eingeben."); if(n>(a==="km"?100:600)) throw "Dauer oder Strecke ist zu gross."; return a==="km"?{art:"strecke",wert:Math.max(1,Math.round(n*1000))}:{art:"zeit",wert:Math.max(1,Math.round(n*60))}; };
+  const dauer=(a,v)=>{ if(a==="offen") return {art:"offen"}; if(a==="km"&&!sp().gps) throw "Drinnen geht nur Minuten oder Offen."; const n=t(zahl(v),"Dauer oder Strecke eingeben."); if(n>(a==="km"?100:600)) throw "Dauer oder Strecke ist zu gross."; return a==="km"?{art:"strecke",wert:Math.max(1,Math.round(n*1000))}:{art:"zeit",wert:Math.max(1,Math.round(n*60))}; };
   const o={ein:+w.ein?{ziel:{art:"zeit",wert:+w.ein*60}}:null,aus:+w.aus?{ziel:{art:"zeit",wert:+w.aus*60}}:null}, tol=+w.tol;
   const text=(a,v)=>a==="offen"?"offen":`${String(v).trim()} ${a}`;
   if(w.modus==="pace"){ const s=sek(w.pace); o.bloecke=[{mal:1,schritte:[{ziel:dauer(w.dauerart,w.dauer),alarm:paceA(w.bezug,s,tol)}]}]; o.name=`Pace ${zeit(s)}, ${text(w.dauerart,w.dauer)}`;
@@ -211,44 +232,53 @@ function plan(w){
   else { const g=dauer("km",w.zkm),z=t(sek(w.zzeit),"Zielzeit als 27:30 eingeben."),s=z/(g.wert/1000);
     o.bloecke=[{mal:1,schritte:[{ziel:g,alarm:paceA("schnitt",s,5)}]}]; o.name=`${String(w.zkm).trim()} km in ${zeit(z)}`;
     o.zeilen=[["Hauptteil",`${String(w.zkm).trim()} km`],["Nötiger Schnitt",`${zeit(s)} /km`],["Meldet sich ausserhalb",`${zeit(s-5)}–${zeit(s+5)}`]]; }
+  const x=sp(); o.typ=x.typ; o.ort=x.ort; o.name=`${x.n}: ${o.name}`;
   return o;
 }
-const testlauf=()=>({name:"Testlauf Maximalpuls",ein:{ziel:{art:"zeit",wert:900}},bloecke:[{mal:3,schritte:[{ziel:{art:"zeit",wert:180}},{pause:true,ziel:{art:"zeit",wert:120}}]}],aus:{ziel:{art:"zeit",wert:600}}});
+const testlauf=()=>({name:"Testlauf Maximalpuls",typ:37,ort:3,ein:{ziel:{art:"zeit",wert:900}},bloecke:[{mal:3,schritte:[{ziel:{art:"zeit",wert:180}},{pause:true,ziel:{art:"zeit",wert:120}}]}],aus:{ziel:{art:"zeit",wert:600}}});
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
 const datei=p=>new File([W(p,uuid())],p.name.replace(/[^\wäöüÄÖÜ .-]/g,"-")+".workout",{type:"application/octet-stream"});
 function laden(p){ const f=datei(p),a=document.createElement("a"); a.href=URL.createObjectURL(f); a.download=f.name; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000); }
 async function teilen(p){ const f=datei(p); if(!navigator.canShare||!navigator.canShare({files:[f]})) return laden(p); try{ await navigator.share({files:[f]}); }catch(e){ if(e.name!=="AbortError") laden(p); } }
 
 function lauf(){
-  const w=S.wahl=Object.assign(standard(),S.wahl.pace!==undefined?S.wahl:{modus:S.wahl.modus||"pace"}), p=S.profil,t=tempi(p),z=zonen(p);
+  const w=S.wahl=Object.assign(standard(),S.wahl.pace!==undefined?S.wahl:{modus:S.wahl.modus||"pace"}), p=S.profil,t=tempi(p),z=zonen(p), x=sp();
+  if(!x.pace) w.modus="puls";
+  if(!x.gps){ if(w.pdauerart==="km") w.pdauerart="min"; }
   const tol=wahl("tol","Spielraum",w.tol,[[10,"± 10 Sek."],[15,"± 15 Sek."],[20,"± 20 Sek."],[30,"± 30 Sek."]]);
-  const arten=[["km","Kilometer"],["min","Minuten"],["offen","Offen"]];
+  const arten=[["km","Kilometer"],["min","Minuten"],["offen","Offen"]].filter(([a])=>x.gps||a!=="km");
   const form={
     pace:()=>`<div class="r2">${feld("pace","Zielpace pro km",w.pace)}${tol}${wahl("dauerart","Länge in",w.dauerart,arten)}${w.dauerart==="offen"?"":feld("dauer",w.dauerart==="km"?"Kilometer":"Minuten",w.dauer,"decimal")}</div>${wahl("bezug","Pacen nach",w.bezug,[["aktuell","Aktueller Pace"],["schnitt","Durchschnittspace"]])}`,
     puls:()=>`${wahl("zone","Zone übernehmen","",[["","Eigener Bereich"],...z.map((x,i)=>[i,`${ZN[i]}: ${x[0]}–${x[1]}`])])}<div class="r2">${feld("pvon","Puls von",w.pvon,"numeric")}${feld("pbis","Puls bis",w.pbis,"numeric")}${wahl("pdauerart","Länge in",w.pdauerart,arten)}${w.pdauerart==="offen"?"":feld("pdauer",w.pdauerart==="km"?"Kilometer":"Minuten",w.pdauer,"decimal")}</div>`,
     intervall:()=>`<div class="r2">${feld("mal","Wiederholungen",w.mal,"numeric")}${feld("istrecke","Meter",w.istrecke,"numeric")}${feld("ipace","Zielpace pro km",w.ipace)}${feld("ipause","Pause",w.ipause)}</div>${tol}`,
     zielzeit:()=>`<div class="r2">${feld("zkm","Kilometer",w.zkm,"decimal")}${feld("zzeit","Zielzeit",w.zzeit)}</div>`};
-  app.innerHTML=`<header class="kopf"><h1>Laufen</h1><button class="knopf" id="setup">Setup</button></header>
-  <div class="seg">${[["pace","Pace"],["puls","Puls"],["intervall","Intervalle"],["zielzeit","Zielzeit"]].map(([a,b])=>`<button data-m="${a}" aria-pressed="${w.modus===a}" class="${w.modus===a?"an":""}">${b}</button>`).join("")}</div>
-  <section class="karte">${form[w.modus]()}<div class="r2">${wahl("ein","Einlaufen",w.ein,[[0,"Keines"],[5,"5 Min."],[10,"10 Min."],[15,"15 Min."]])}${wahl("aus","Auslaufen",w.aus,[[0,"Keines"],[5,"5 Min."],[10,"10 Min."]])}</div></section>
-  <section class="karte"><h2>Dein Lauf</h2><div id="vor"></div><p class="fehler" id="f" role="alert"></p>
+  const ansageText=!x.gps?"Hier hörst du die Abschnitte (Einwärmen, Hauptteil, Auswärmen) und am Schluss die Zeit. Den Puls überwacht die Watch."
+    :w.modus==="puls"?`Den Puls überwacht die Watch. Hier hörst du die Abschnitte und ${x.kmh?"alle 5 km deinen Schnitt":"jede Kilometerzeit"}.`:"Sagt dir, wenn du zu schnell oder zu langsam bist, und jede Kilometerzeit.";
+  app.innerHTML=`<header class="kopf"><h1>Cardio</h1><button class="knopf" id="setup">Setup</button></header>
+  <section class="karte"><h2>Sportart</h2><div class="sp">${Object.entries(SP).map(([k,v])=>`<button class="${S.sport===k||(!S.sport&&k==="laufen")?"an":""}" data-s="${k}" aria-pressed="${sp()===v}"><span>${v.i}</span>${v.n}</button>`).join("")}</div>
+  ${x.tiefer?`<p class="g" style="margin:12px 0 0">Bei ${x.n} ist der Puls bei gleicher Anstrengung meist 5–10 Schläge tiefer als beim Laufen. Für locker eher die untere Hälfte von Zone 2 nehmen.</p>`:""}
+  ${x.getestet?"":`<p class="g" style="margin:12px 0 0;color:var(--warn)">Neu: Das Laden in die Workout-App ist für ${x.n} noch ungetestet. Klappt es nicht, starte auf der Watch normal «${x.watch}» und nutze hier nur die Ansagen.</p>`}</section>
+  ${x.pace?`<div class="seg">${[["pace","Pace"],["puls","Puls"],["intervall","Intervalle"],["zielzeit","Zielzeit"]].map(([a,b])=>`<button data-m="${a}" aria-pressed="${w.modus===a}" class="${w.modus===a?"an":""}">${b}</button>`).join("")}</div>`:""}
+  <section class="karte">${x.pace?"":`<h2>Nach Puls</h2>`}${form[w.modus]()}<div class="r2">${wahl("ein","Einwärmen",w.ein,[[0,"Keines"],[5,"5 Min."],[10,"10 Min."],[15,"15 Min."]])}${wahl("aus","Auswärmen",w.aus,[[0,"Keines"],[5,"5 Min."],[10,"10 Min."]])}</div></section>
+  <section class="karte"><h2>Dein Training</h2><div id="vor"></div><p class="fehler" id="f" role="alert"></p>
   <button class="knopf prim voll" id="los">In Workout-App laden</button><button class="knopf voll" id="teil">Datei teilen</button></section>
-  <section class="karte"><h2>Ansagen über Kopfhörer</h2><p class="g">${w.modus==="puls"?"Den Puls überwacht die Watch. Hier hörst du nur Abschnitte und Kilometerzeiten.":"Sagt dir, wenn du zu schnell oder zu langsam bist, und jede Kilometerzeit."} AirPods mit dem iPhone verbinden. Das iPhone muss entsperrt und diese Seite offen bleiben.</p>
+  <section class="karte"><h2>Ansagen über Kopfhörer</h2><p class="g">${ansageText} AirPods mit dem iPhone verbinden. Das iPhone muss entsperrt und diese Seite offen bleiben.</p>
   <button class="knopf voll" id="probe">Stimme testen</button><button class="knopf voll" id="live">Mit Ansagen starten</button></section>
   <section class="karte"><h2>Deine geschätzten Werte</h2>
-  ${z.map((x,i)=>`<div class="z"><span>${ZN[i]}</span><b>${x[0]}–${x[1]} bpm</b></div>`).join("")}
-  <div class="z"><span>Lockere Pace</span><b>${zeit(t.locker[0])}–${zeit(t.locker[1])}</b></div><div class="z"><span>Schwellentempo</span><b>${zeit(t.schwelle)}</b></div><div class="z"><span>Intervalltempo</span><b>${zeit(t.intervall)}</b></div></section>
-  <section class="karte"><details><summary>Maximalpuls testen</summary><p class="g">15 Min. locker, dann 3 × 3 Min. sehr hart mit 2 Min. Pause, zum Schluss auslaufen. Nur ausgeruht und gesund laufen. Bei Schwindel oder Brustschmerzen sofort aufhören. Den höchsten Puls danach im Setup eintragen.</p><button class="knopf voll" id="test">Testlauf laden</button></details></section>
-  <section class="karte"><details><summary>So kommt der Lauf auf die Watch</summary><ol><li>«In Workout-App laden» antippen.</li><li>Die geladene Datei öffnen und hinzufügen.</li><li>Auf der Watch in Workout bei Outdoor Run unter Custom den Lauf starten.</li></ol></details></section>`;
+  ${z.map((y,i)=>`<div class="z"><span>${ZN[i]}</span><b>${y[0]}–${y[1]} bpm</b></div>`).join("")}
+  ${x===SP.laufen?`<div class="z"><span>Lockere Pace</span><b>${zeit(t.locker[0])}–${zeit(t.locker[1])}</b></div><div class="z"><span>Schwellentempo</span><b>${zeit(t.schwelle)}</b></div><div class="z"><span>Intervalltempo</span><b>${zeit(t.intervall)}</b></div>`:""}</section>
+  ${x===SP.laufen?`<section class="karte"><details><summary>Maximalpuls testen</summary><p class="g">15 Min. locker, dann 3 × 3 Min. sehr hart mit 2 Min. Pause, zum Schluss auslaufen. Nur ausgeruht und gesund laufen. Bei Schwindel oder Brustschmerzen sofort aufhören. Den höchsten Puls danach im Setup eintragen.</p><button class="knopf voll" id="test">Testlauf laden</button></details></section>`:""}
+  <section class="karte"><details><summary>So kommt das Training auf die Watch</summary><ol><li>«In Workout-App laden» antippen.</li><li>Die geladene Datei öffnen und hinzufügen.</li><li>Auf der Watch in Training bei «${x.watch}» die drei Punkte antippen und unter «Eigenes Training» dein Training starten.</li></ol></details></section>`;
   let akt=null;
-  const vor=()=>{ try{ akt=plan(w); $("#f").textContent=""; $("#vor").innerHTML=[...(akt.ein?[["Einlaufen",w.ein+" Min."]]:[]),...akt.zeilen,...(akt.aus?[["Auslaufen",w.aus+" Min."]]:[])].map(([a,b])=>`<div class="z"><span>${a}</span><b>${esc(b)}</b></div>`).join(""); }
+  const vor=()=>{ try{ akt=plan(w); $("#f").textContent=""; $("#vor").innerHTML=[["Sportart",`${sp().i} ${sp().n}`],...(akt.ein?[["Einwärmen",w.ein+" Min."]]:[]),...akt.zeilen,...(akt.aus?[["Auswärmen",w.aus+" Min."]]:[])].map(([a,b])=>`<div class="z"><span>${a}</span><b>${esc(b)}</b></div>`).join(""); }
     catch(e){ akt=null; $("#vor").innerHTML=""; $("#f").textContent=typeof e==="string"?e:"Eingaben prüfen."; } $("#los").disabled=$("#teil").disabled=$("#live").disabled=!akt; };
   app.querySelectorAll("section input,section select").forEach(el=>{ el.oninput=()=>{
     if(el.id==="zone"){ if(el.value!==""){ [w.pvon,w.pbis]=z[+el.value]; $("#pvon").value=w.pvon; $("#pbis").value=w.pbis; } }
     else w[el.id]=el.value;
     sichern(); if(el.id==="dauerart"||el.id==="pdauerart") lauf(); else vor(); }; });
   app.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{w.modus=b.dataset.m;sichern();lauf();});
-  $("#setup").onclick=()=>{seite="setup";zeig();}; $("#los").onclick=()=>laden(akt); $("#teil").onclick=()=>teilen(akt); $("#test").onclick=()=>laden(testlauf());
+  app.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{S.sport=b.dataset.s;sichern();lauf();});
+  $("#setup").onclick=()=>{seite="setup";zeig();}; $("#los").onclick=()=>laden(akt); $("#teil").onclick=()=>teilen(akt); if($("#test")) $("#test").onclick=()=>laden(testlauf());
   $("#probe").onclick=()=>sprich("Zu schnell. 6 Minuten 10."); $("#live").onclick=()=>live(akt);
   vor();
 }
